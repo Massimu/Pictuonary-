@@ -58,3 +58,7 @@ footer{text-align:center;color:var(--muted);font-size:.8rem;padding:16px}
 .picker-actions label{flex:1;min-width:120px}.picker-actions button{min-height:44px}
 .picked{background:#e8efff;border:1px solid #c7d7f3;border-radius:14px;padding:14px;color:#213e70;min-height:65px;display:grid;align-content:center}
 .picked strong{font-size:clamp(1.5rem,5vw,2.4rem);line-height:1.6}.picked small{color:#40577a}
+
+.connection-status{padding:10px 13px;border:1px solid #b6d2e7;border-radius:12px;background:#e8f2fc;color:#244568}
+.connection-status[data-error=true]{background:#fff0e8;color:#862e18;border-color:#e7ad99}
+button:disabled{cursor:wait}

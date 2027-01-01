@@ -48,11 +48,11 @@ function sendDraw(op,artist='host',seq=null){
  requestPaint();
 }
 function closeRoom(){room?.close();room=null}
-function reset(){
+function reset(keepInvite=false){
  closeRoom();backup=null;dirty=false;clearTimeout(backupTimer);clearCredentials();if(mode==='host')removeSession(hostKey);
  mode=null;state=null;view=null;self='host';guestOnline=false;drawPending=[];drawSeq=0;invite='';custom=[];lastPhase='';lastRound=0;lastTick=null;peek=false;
  if(focus)setFocus(false);
- if(isInvite){location.href=location.pathname;return}
+ if(isInvite&&!keepInvite){location.href=location.pathname;return}
  $('roomArea').hidden=true;$('home').hidden=false;window.scrollTo(0,0);
 }
 function inviteUrl(id,key,identity){const u=new URL(location.href);u.search='';u.hash=new URLSearchParams({room:id,key,pub:identity.pub,verify:identity.verify}).toString();return u.href}
@@ -69,14 +69,20 @@ async function openHost(id,key,identity){
  };
  await room.connect();
 }
+function connectionStatus(id,text,error=false){
+ const el=$(id);el.hidden=!text;el.textContent=text;el.dataset.error=String(error);
+}
 $('createForm').onsubmit=async e=>{
- e.preventDefault();const name=$('hostName').value.trim();if(!name)return;
+ e.preventDefault();const name=$('hostName').value.trim();if(!name||$('createButton').disabled)return;
+ $('createButton').disabled=true;connectionStatus('createStatus','در حال اتصال به مسیرهای بازی…');
  try{
   mode='host';self='host';state=Game.create({id:self,name});
   const id=Online.token(18),key=Online.token(32);
   const identity=await Online.createIdentity();
   writeSession(hostKey,{id,key,identity});await openHost(id,key,identity);changed();
- }catch(err){toast(err.message);reset()}
+  connectionStatus('createStatus','');
+ }catch(err){reset(true);connectionStatus('createStatus',err.message,true)}
+ finally{$('createButton').disabled=false}
 };
 async function recoverHost(){
  const saved=readSession(hostKey);
@@ -89,6 +95,7 @@ async function recoverHost(){
  catch(err){toast(err.message);reset()}
 }
 async function joinRoom(name,resume=false){
+ $('joinButton').disabled=true;connectionStatus('joinStatus','در حال اتصال به اتاق…');
  mode='guest';const id=params.get('room'),key=params.get('key'),sessionKey='pict-guest:'+id;
  const saved=readSession(sessionKey);
  let device=null;try{device=JSON.parse(localStorage.getItem('pict-room-device'))}catch{}
@@ -103,8 +110,9 @@ async function joinRoom(name,resume=false){
   room.onPeerClose=()=>{guestOnline=false;if(view){view.word=null;render()}$('connectionBanner').hidden=false};
   $('home').hidden=true;$('roomArea').hidden=false;
   $('connectionBanner').hidden=false;$('roundTitle').textContent='در انتظار میزبان';$('phaseLabel').textContent='اتصال به اتاق';
-  await room.connect();
- }catch(err){toast(err.message);reset()}
+  await room.connect();connectionStatus('joinStatus','');
+ }catch(err){reset(true);connectionStatus('joinStatus',err.message,true)}
+ finally{$('joinButton').disabled=false}
 }
 $('joinForm').onsubmit=e=>{e.preventDefault();const name=$('joinName').value.trim();if(name)joinRoom(name)};
 const rate=new Map(),authenticated=new Set();
@@ -420,10 +428,11 @@ $('restoreGit').onclick=async()=>{
 };
 $('backupOff').onclick=()=>{backup=null;dirty=false;clearTimeout(backupTimer);clearCredentials();$('backupStatus').textContent='پشتیبان خودکار قطع شد.'};
 populateCategories();palette();soundButton();
+$('wordCount').textContent=fa(PersianWords.words.length)+' واژه فارسی';
 $('createForm').hidden=isInvite;$('joinForm').hidden=!isInvite;
 if(isInvite){
  const saved=readSession('pict-guest:'+params.get('room'));
- if(!params.has('pub')||!params.has('verify')){toast('لینک قدیمی است؛ از میزبان لینک تازه بگیرید.');$('joinForm').querySelector('button').disabled=true}
+ if(!params.has('pub')||!params.has('verify')){toast('لینک قدیمی است؛ از میزبان لینک تازه بگیرید.');$('joinButton').disabled=true}
  else if(saved?.name){$('joinName').value=saved.name;joinRoom(saved.name)}
 }else recoverHost();
 setInterval(updateTimer,200);

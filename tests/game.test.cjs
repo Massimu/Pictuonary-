@@ -7,7 +7,8 @@ function room(names=['a','b','c','d'],settings={}){
  G.configure(s,{...s.settings,...settings});G.autoTeams(s);return s;
 }
 test('bank, normalization and custom categories',()=>{
- assert.equal(B.length,368);assert.equal(new Set(B.map(w=>G.normalize(w.word))).size,368);
+ assert.ok(B.length>=1200);assert.equal(new Set(B.map(w=>G.normalize(w.word))).size,B.length);
+ for(const level of ['easy','medium','hard'])assert.ok(B.filter(w=>w.level===level).length>=300);
  assert.equal(G.normalize('كِتاب‌خانه'),G.normalize('کتاب خانه'));
  assert.equal(G.pick(B,'easy','missing',[]),null);
 });

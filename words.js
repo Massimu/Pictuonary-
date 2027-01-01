@@ -32,7 +32,14 @@ hard:{
 'هنر و ادبیات':'غزل حافظ، رباعی خیام، خوشنویسی نستعلیق، کاشی‌کاری ایرانی، مینیاتور، صحنه تئاتر، مجسمه‌سازی، داستان کارآگاهی، شعر سپید، پرده‌خوانی، نقاشی قهوه‌خانه‌ای، قطعه موسیقی بی‌کلام',
 'جهان و سفر':'اهرام مصر، دیوار چین، برج ایفل، قطب جنوب، جنگل آمازون، مسیر جاده ابریشم، آبشار نیاگارا، صحرای بزرگ آفریقا، کوه اورست، اقیانوس آرام، جزیره آتشفشانی، شفق قطبی'
 }};
-const words=Object.entries(lists).flatMap(([level,groups])=>Object.entries(groups).flatMap(([category,text])=>text.split('،').map(word=>({word:word.trim(),level,category}))));
+const extra=typeof module!=='undefined'&&module.exports?require('./words-extra.js'):root.PersianExtra;
+if(extra)for(const [level,groups] of Object.entries(extra))for(const [category,text] of Object.entries(groups))lists[level][category]=text.split('|').join('، ');
+const all=Object.entries(lists).flatMap(([level,groups])=>Object.entries(groups).flatMap(([category,text])=>text.split('،').map(word=>({word:word.trim(),level,category}))));
+// Normalize spelling and remove duplicate prompts across levels.
+const seen=new Set(),words=all.filter(w=>{
+ const key=w.word.normalize('NFKC').replace(/ي|ى/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c\u200d]+/g,' ').trim();
+ if(!key||seen.has(key))return false;seen.add(key);return true;
+});
 const api={words,lists};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PersianWords=api;
 })(globalThis);

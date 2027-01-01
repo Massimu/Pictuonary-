@@ -9,14 +9,14 @@ A Persian online drawing and guessing game for a host and up to 15 guests. The h
 - Everyone except the artist sees the live board and can submit guesses. Each team scores once per round for its first correct guess. Other members can still guess while the round is open.
 - Points are calculated on the host using the remaining time. The formula is 100 plus 900 times the fraction of time remaining, rounded down. Faster guesses score more. If another team solves the word, the artist's team receives the configured bonus once.
 - A round ends when every eligible team has solved, time expires or the host ends it. The host can pause, skip and accept equivalent answers manually.
-- The host sets rounds, duration, level, category and optional custom words. There are 368 built-in Persian prompts.
+- The host sets rounds, duration, level, category and optional custom words. There are 1,304 distinct built-in Persian prompts.
 - Correct guesses and final winners receive a random playful Persian message and a chime. Speech uses an available Persian browser voice; the browser may use a speech service. If no Persian voice is available, the text and chime still appear. Sound can be muted per device.
 
 ## Connectivity
 
 Create a new room and share its private invitation link. The creator is the only host. Guests join with a nickname, and the host arranges teams and starts each round. The host must keep the page open and online. Older invitation links do not work with the new relay.
 
-The app uses an MQTT WebSocket connection to the public EMQX test broker. Game messages are encrypted in the browser. Private views use a separate ECDH-derived key per guest, and host broadcasts are signed. The broker can see connection and topic metadata and ciphertext. Invite links contain the room key and public keys, so share them privately. The public broker has no uptime guarantee and can rate-limit connections. A dedicated broker would be needed for guaranteed service.
+The app connects to several independent public MQTT WebSocket test brokers, including a port 443 route. The host sends encrypted messages across reachable routes. Guests prefer a route carrying a verified host heartbeat. Private views use separate ECDH-derived keys, and host broadcasts are signed. Brokers can see connection and topic metadata and ciphertext. Invite links contain the room key and public keys, so share them privately. Public brokers have no uptime guarantee and can rate-limit connections. A dedicated broker would be needed for guaranteed service. If no route is reachable, the app displays a connection error and allows retry.
 
 A player identity is stored in browser storage for reconnection. Clearing that storage can prevent reclaiming a seat. Host refresh attempts to recover the room in the same tab and pauses an active round. The host is trusted and can inspect the authoritative game state.
 

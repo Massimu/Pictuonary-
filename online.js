@@ -31,6 +31,14 @@ async function exchange(privateKey,publicBytes){
  const pub=await crypto.subtle.importKey('raw',unb64(publicBytes),ecdh,false,[]);
  return crypto.subtle.deriveKey({name:'ECDH',public:pub},privateKey,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
+// Independent public test brokers provide redundant routes for the same room.
+const BROKERS={
+ eclipse:'wss://mqtt.eclipseprojects.io:443/mqtt',
+ hive:'wss://broker.hivemq.com:8884/mqtt',
+ emqx:'wss://broker.emqx.io:8084/mqtt',
+ connect:'wss://broker.connectmq.com:8084/mqtt'
+};
+const brokerIds=Object.keys(BROKERS);
 // MQTT 3.1.1 framing, QoS 0 subscriptions and publications.
 const joinBytes=(...parts)=>{const a=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let i=0;for(const p of parts){a.set(p,i);i+=p.length}return a};
 const utf=s=>{const b=enc.encode(s);if(b.length>65535)throw Error('متن پیام بیش از حد طولانی است');return joinBytes(Uint8Array.of(b.length>>8,b.length&255),b)};
@@ -39,9 +47,9 @@ function packet(type,body){
  return joinBytes(Uint8Array.of(type,...len),body);
 }
 class Mqtt{
- constructor(topics,onMessage,onReady,onLost,onStatus){
-  Object.assign(this,{topics,onMessage,onReady,onLost,onStatus});this.client='pg'+token(12).slice(0,20);
-  this.ready=false;this.closed=false;this.buf=new Uint8Array();this.retry=0;this.delay=1000;
+ constructor(topics,onMessage,onReady,onLost,onStatus,brokerId){
+  Object.assign(this,{topics,onMessage,onReady,onLost,onStatus,brokerId});this.client='pg'+token(12).slice(0,20);
+  this.ready=false;this.closed=false;this.autoReconnect=false;this.buf=new Uint8Array();this.retry=0;this.delay=1000;
  }
  connect(){
   if(this.closed)return Promise.reject(Error('اتصال بسته است'));
@@ -49,7 +57,7 @@ class Mqtt{
    let settled=false,ws;
    const fail=e=>{if(!settled){settled=true;clearTimeout(timeout);reject(e)}};
    const timeout=setTimeout(()=>{fail(Error('زمان اتصال به سرویس بازی تمام شد'));try{ws?.close()}catch{}},25000);
-   try{ws=new WebSocket('wss://broker.emqx.io:8084/mqtt','mqtt');this.ws=ws;ws.binaryType='arraybuffer'}
+   try{ws=new WebSocket(BROKERS[this.brokerId],'mqtt');this.ws=ws;ws.binaryType='arraybuffer'}
    catch(e){fail(e);return}
    ws.onopen=()=>ws.send(packet(0x10,joinBytes(utf('MQTT'),Uint8Array.of(4,2,0,30),utf(this.client))));
    ws.onmessage=e=>{
@@ -79,13 +87,13 @@ class Mqtt{
      }
     }catch(err){fail(err);ws.close()}
    };
-   ws.onerror=()=>{fail(Error('سرویس اتصال بازی در دسترس نیست'))};
+   ws.onerror=()=>{fail(Error('سرویس اتصال بازی در دسترس نیست'));try{ws.close()}catch{}};
    ws.onclose=()=>{
     if(ws!==this.ws)return;
     this.buf=new Uint8Array();clearInterval(this.keep);
     const was=this.ready;this.ready=false;fail(Error('اتصال سرویس بازی قطع شد'));
     if(was)this.onLost();
-    if(!this.closed)this.schedule();
+    if(!this.closed&&this.autoReconnect)this.schedule();
    };
   });
  }
@@ -100,10 +108,33 @@ class Mqtt{
  }
  close(){this.closed=true;this.ready=false;clearInterval(this.keep);clearTimeout(this.retry);try{this.ws?.close()}catch{}}
 }
+// Host fan-out keeps one authoritative room reachable through independent brokers.
+class RelayGroup{
+ constructor(clients,onReady,onLost,fanout){this.clients=clients;this.onReady=onReady;this.onLost=onLost;this.fanout=fanout;this.started=false;this.online=false;this.closed=false}
+ get ready(){return this.clients.some(c=>c.ready)}
+ async connect(){
+  const attempts=this.clients.map(c=>{
+   c.onReady=()=>{if(this.started&&!this.online){this.online=true;this.onReady()}};
+   c.onLost=()=>{if(this.started&&this.online&&!this.ready){this.online=false;this.onLost()}};
+   c.autoReconnect=true;
+   return c.connect().catch(e=>{if(!this.closed)c.schedule();throw e});
+  });
+  try{await Promise.any(attempts);this.online=true;this.started=true}
+  catch{this.close();throw Error('هیچ مسیر اتصال در دسترس نیست؛ اینترنت یا شبکه دیگری را امتحان کنید.')}
+ }
+ publish(topic,payload){
+  if(!this.fanout){
+   const c=this.clients.find(c=>c.ready&&c.brokerId===this.preferred)||this.clients.find(c=>c.ready);
+   return c?c.publish(topic,payload):false;
+  }
+  let sent=false;for(const c of this.clients)if(c.ready)sent=c.publish(topic,payload)||sent;return sent;
+ }
+ close(){this.closed=true;for(const c of this.clients)c.close()}
+}
 class Room{
- constructor({room,secret,id,host,identity,publicKeys,onData,onStatus,onJoin}){
+ constructor({room,secret,id,host,identity,publicKeys,brokerId,onData,onStatus,onJoin}){
   if(!/^[a-zA-Z0-9_-]{20,50}$/.test(room)||!/^[a-zA-Z0-9_-]{43}$/.test(secret))throw Error('لینک اتاق معتبر نیست');
-  Object.assign(this,{room,secret,id,host,identity,publicKeys,onData,onStatus,onJoin});
+  Object.assign(this,{room,secret,id,host,identity,publicKeys,brokerId,onData,onStatus,onJoin});
   this.base='pict-lab/'+room;this.peers=new Map();this.parts=new Map();this.incoming=Promise.resolve();this.outgoing=Promise.resolve();
   this.epoch=token(12);this.seq=0;this.broadcastSeq=0;this.lastBroadcast=0;this.closed=false;this.joined=false;
  }
@@ -123,9 +154,13 @@ class Room{
  async connect(){
   await this.init();
   const topics=this.host?[this.base+'/up']:[this.base+'/down/'+this.id,this.base+'/broadcast'];
-  this.mqtt=new Mqtt(topics,(t,p)=>{this.incoming=this.incoming.then(()=>this.receive(t,p)).catch(()=>{})},
-   ()=>this.ready(),()=>this.lost(),t=>this.onStatus?.(t));
-  await this.mqtt.connect();
+  const make=id=>new Mqtt(topics,(t,p)=>{this.incoming=this.incoming.then(()=>this.receive(t,p,id)).catch(()=>{})},
+   ()=>{},()=>{},t=>this.onStatus?.(t),id);
+  this.onStatus?.('در حال پیدا کردن مسیر اتصال…');
+  // Subscribe on every reachable broker. Guests publish on one route, preferring
+  // a route on which they have received a verified host heartbeat.
+  const group=new RelayGroup(brokerIds.map(make),()=>this.ready(),()=>this.lost(),this.host);
+  this.mqtt=group;await group.connect();this.ready();
   this.timer=setInterval(()=>this.heartbeat(),4000);
  }
  ready(){
@@ -175,7 +210,7 @@ class Room{
    this.emit(this.base+'/broadcast',{kind:'broadcast',box,sig});
   });return true;
  }
- async receive(topic,raw){
+ async receive(topic,raw,brokerId){
   let m;try{m=JSON.parse(raw)}catch{return}
   if(!m||typeof m!=='object')return;
   if(m.kind==='part'){
@@ -220,6 +255,7 @@ class Room{
     this.hostEpoch=p.epoch;this.lastBroadcast=0;
     if(restarted){this.joined=false;this.onJoin?.('host')}
    }
+   this.mqtt.preferred=brokerId;
    if(p.seq<=this.lastBroadcast)return;
    this.lastBroadcast=p.seq;this.lastHost=Date.now();
    if(p.data?.type!=='pulse'&&this.joined)this.onData?.('host',p.data);
@@ -238,6 +274,6 @@ class Room{
  }
  close(){this.closed=true;clearInterval(this.timer);this.mqtt?.close();this.peers.clear()}
 }
-const api={b64,unb64,token,random,seal,unseal,derive,roomKey,createIdentity,Room,Mqtt};
+const api={b64,unb64,token,random,seal,unseal,derive,roomKey,createIdentity,Room,Mqtt,RelayGroup,brokerIds};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Online=api;
 })(globalThis);
