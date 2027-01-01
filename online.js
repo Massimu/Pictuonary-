@@ -62,6 +62,7 @@ class Mqtt{
    ws.onopen=()=>ws.send(packet(0x10,joinBytes(utf('MQTT'),Uint8Array.of(4,2,0,30),utf(this.client))));
    ws.onmessage=e=>{
     if(ws!==this.ws)return;
+    this.lastReceived=Date.now();
     try{
      this.buf=joinBytes(this.buf,new Uint8Array(e.data));
      while(this.buf.length>=2){
@@ -77,7 +78,11 @@ class Mqtt{
        if(body.length<3||body.slice(2).some(x=>x===128))throw Error('MQTT subscription refused');
        this.ready=true;this.delay=1000;clearTimeout(timeout);
        if(!settled){settled=true;resolve()}
-       clearInterval(this.keep);this.keep=setInterval(()=>{if(this.ready&&ws.readyState===1)ws.send(Uint8Array.of(0xc0,0))},15000);
+       clearInterval(this.keep);this.keep=setInterval(()=>{
+        if(!this.ready||ws.readyState!==1)return;
+        if(Date.now()-(this.lastReceived||0)>45000){ws.close();return}
+        ws.send(Uint8Array.of(0xc0,0))
+       },15000);
        this.onReady();
       }else if(type===3){
        if(body.length<2)continue;
@@ -99,7 +104,7 @@ class Mqtt{
  }
  schedule(){
   clearTimeout(this.retry);if(this.closed)return;
-  this.retry=setTimeout(()=>{this.connect().catch(()=>this.schedule())},this.delay);
+  this.retry=setTimeout(()=>{this.connect().catch(()=>this.schedule())},this.delay+Math.floor(Math.random()*500));
   this.delay=Math.min(10000,this.delay*2);
  }
  publish(topic,payload){
@@ -137,11 +142,11 @@ class RelayGroup{
  close(){this.closed=true;for(const c of this.clients)c.close()}
 }
 class Room{
- constructor({room,secret,id,host,identity,publicKeys,brokerId,onData,onStatus,onJoin}){
+ constructor({room,secret,id,host,identity,publicKeys,brokerId,onData,onStatus,onJoin,onConnection}){
   if(!/^[a-zA-Z0-9_-]{20,50}$/.test(room)||!/^[a-zA-Z0-9_-]{43}$/.test(secret))throw Error('لینک اتاق معتبر نیست');
-  Object.assign(this,{room,secret,id,host,identity,publicKeys,brokerId,onData,onStatus,onJoin});
+  Object.assign(this,{room,secret,id,host,identity,publicKeys,brokerId,onData,onStatus,onJoin,onConnection});
   this.base='pict-lab/'+room;this.peers=new Map();this.parts=new Map();this.incoming=Promise.resolve();this.outgoing=Promise.resolve();
-  this.epoch=token(12);this.seq=0;this.broadcastSeq=0;this.lastBroadcast=0;this.retiredEpochs=new Set();this.closed=false;this.joined=false;
+  this.routeSeen=new Map();this.lastPrivate=0;this.epoch=token(12);this.seq=0;this.broadcastSeq=0;this.lastBroadcast=0;this.retiredEpochs=new Set();this.closed=false;this.joined=false;
  }
  async init(){
   this.group=await roomKey(this.secret);
@@ -167,14 +172,17 @@ class Room{
   const group=new RelayGroup(brokerIds.map(make),()=>this.ready(),()=>this.lost(),this.host);
   this.mqtt=group;await group.connect();this.ready();
   this.timer=setInterval(()=>this.heartbeat(),4000);
+  this.wake=()=>{if(!this.closed){this.heartbeat();if(!this.host&&this.joinData)this.hello(true)}};
+  globalThis.addEventListener?.('online',this.wake);
+  globalThis.document?.addEventListener('visibilitychange',this.wake);
  }
  ready(){
-  this.onStatus?.('سرویس اتصال بازی آماده است');
+  this.onStatus?.('سرویس اتصال بازی آماده است');this.onConnection?.(true);
   if(this.host){this.epoch=token(12);this.broadcastSeq=0;this.broadcast({type:'pulse'})}
   else this.onJoin?.('host');
  }
  lost(){
-  this.onStatus?.('ارتباط قطع شد؛ اتصال دوباره در حال انجام است');
+  this.onStatus?.('ارتباط قطع شد؛ اتصال دوباره در حال انجام است');this.onConnection?.(false);
   if(this.host){for(const id of this.peers.keys())this.onPeerClose?.(id);this.peers.clear()}
   else {this.joined=false;this.onPeerClose?.('host')}
  }
@@ -253,7 +261,7 @@ class Room{
     if(this.hostEpoch)this.retiredEpochs.add(this.hostEpoch);
     this.hostEpoch=p.epoch;this.lastBroadcast=0;
    }
-   this.downSeq=p.seq;this.lastHost=Date.now();this.joined=true;this.onData?.('host',p.data);
+   this.downSeq=p.seq;this.lastPrivate=Date.now();this.lastHost=Date.now();this.joined=true;this.onData?.('host',p.data);
   }else if(!this.host&&topic===this.base+'/broadcast'&&m.kind==='broadcast'){
    let p;try{
     if(!await crypto.subtle.verify(signAlg,this.verifyKey,unb64(m.sig),enc.encode(m.box)))return;
@@ -267,12 +275,16 @@ class Room{
     this.hostEpoch=p.epoch;this.lastBroadcast=0;
     if(restarted){this.joined=false;this.onJoin?.('host')}
    }
-   // Keep one route for ordered live strokes. Other routes remain available
-   // when the selected connection stops delivering host messages.
-   if(!this.mqtt.preferred||!this.mqtt.isReady(this.mqtt.preferred)||Date.now()-(this.lastPreferred||0)>7000)
+   // Track every verified route. Switch only after the current route goes stale
+   // or its socket closes, so a mobile network change does not strand a player.
+   const now=Date.now(),preferred=this.mqtt.preferred;
+   this.routeSeen.set(brokerId,now);
+   if(!preferred||!this.mqtt.isReady(preferred)||now-(this.routeSeen.get(preferred)||0)>12000){
     this.mqtt.preferred=brokerId;
+    if(preferred&&preferred!==brokerId&&this.joined)this.hello(true);
+   }
    if(brokerId!==this.mqtt.preferred)return;
-   this.lastPreferred=Date.now();
+   this.lastPreferred=now;
    if(p.seq<=this.lastBroadcast)return;
    this.lastBroadcast=p.seq;this.lastHost=Date.now();
    if(p.data?.type!=='pulse'&&this.joined)this.onData?.('host',p.data);
@@ -283,17 +295,19 @@ class Room{
   const now=Date.now();
   if(this.host){
    this.broadcast({type:'pulse'});
-   for(const [id,p] of this.peers)if(now-p.last>20000){this.peers.delete(id);this.onPeerClose?.(id)}
+   for(const [id,p] of this.peers)if(now-p.last>45000){this.peers.delete(id);this.onPeerClose?.(id)}
   }else{
-   if(this.joined&&now-(this.lastHost||0)>20000){this.joined=false;this.onPeerClose?.('host')}
+   if(this.joined&&now-(this.lastHost||0)>45000){this.joined=false;this.onPeerClose?.('host')}
    if(this.joined){
     this.send('host',{type:'__ping'});
     // Reannounce periodically so a host that expired this peer can recover it.
-    if(!this.lastHello||now-this.lastHello>12000){this.lastHello=now;this.hello(true)}
+    if(!this.lastHello||now-this.lastHello>12000||now-this.lastPrivate>30000){this.lastHello=now;this.hello(true)}
    }else this.hello();
   }
  }
- close(){this.closed=true;clearInterval(this.timer);this.mqtt?.close();this.peers.clear()}
+ close(){this.closed=true;clearInterval(this.timer);this.mqtt?.close();this.peers.clear();
+  if(this.wake){globalThis.removeEventListener?.('online',this.wake);globalThis.document?.removeEventListener('visibilitychange',this.wake)}
+ }
 }
 const api={b64,unb64,token,random,seal,unseal,derive,roomKey,createIdentity,Room,Mqtt,RelayGroup,brokerIds};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Online=api;

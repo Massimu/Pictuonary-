@@ -20,6 +20,12 @@ Everyone writes an original prompt at the same time. At each subsequent stage, e
 
 The host controls the shared animated reveal, with next, previous, autoplay and chain selection. Opening the full album lets everyone browse any chain. The host can save the entire album as a self-contained HTML file, and guests can save individual chains. Drawings and prompts are private to the assigned player until revealed to the room. Keep the host tab open and connected. The host is trusted and holds the authoritative state.
 
+## Timeouts and connection recovery
+
+Telephone text and drawings are saved as private drafts during each stage. At the deadline the latest received draft is automatically confirmed, even if the player did not tap Send. Empty drafts remain empty. Standard-game guesses are also checked at timeout, and live strokes are retained. The host allows a four-second delivery window after the displayed countdown. Late correct guesses receive the minimum time-based score.
+
+The relay monitors verified routes, switches away from a stale route and reconnects with backoff. Short interruptions retain the player's seat. A host automatically pauses active play when the connection is lost or a required player disconnects, and resumes when the required players reconnect. The host may also pause or resume manually. Drafts that never reached the host cannot be recovered if a device remains offline past the delivery window. Keep the host tab open and in the foreground during play.
+
 ## Connectivity
 
 Create a new room and share its private invitation link. The creator is the only host. Guests join with a nickname, and the host arranges teams and starts each round. The host must keep the page open and online. Older invitation links do not work with the new relay.

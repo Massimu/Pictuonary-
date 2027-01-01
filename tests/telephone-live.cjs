@@ -17,6 +17,14 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
    let g;g=new O.Room({room,secret,id:ids[i],publicKeys:identity,onJoin:()=>g.send('host',{type:'join',name:'بازیکن '+i,auth:'x'}),onData:(_,m)=>{if(m.type==='view')views[i]=m.value}});guests.push(g);
   }
   await Promise.all(guests.map(g=>g.connect()));await wait(()=>views.every(Boolean),'lobby');
+  // Exercise a real preferred-route failure when a second broker is reachable.
+  await delay(5000);
+  const group=guests[0].mqtt,preferred=group.preferred;
+  if(preferred&&group.clients.filter(c=>c.ready).length>1){
+   group.clients.find(c=>c.brokerId===preferred).ws.close();
+   await wait(()=>group.preferred!==preferred&&guests[0].joined,'route failover');
+   console.log('PASS: preferred relay failover');
+  }else console.log('Only one relay available; failover check skipped');
   T.configure(s,30,3);T.start(s);publish();
   for(let step=0;step<3;step++){
    await wait(()=>views.every(v=>v.phase==='play'&&v.step===step),'step '+step);

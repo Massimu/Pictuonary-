@@ -37,3 +37,20 @@
 @media(max-width:750px){.phone-home-grid,.phone-lobby,.task-layout{grid-template-columns:1fr}}
 @media(max-width:480px){.phone-hero{padding:16px 12px;gap:5px}.hero-chain{gap:2px}.hero-chain span{width:26px;height:32px;border-radius:8px;font-size:1rem}.hero-chain b{font-size:.7rem}.phone-hero h1{font-size:1.6rem}.phone-hero p{font-size:.78rem}.phone-modes{gap:6px}.back-link{font-size:.7rem;padding:5px}.phone-hero .eyebrow{font-size:.65rem}}
 @media(prefers-reduced-motion:reduce){.reveal-card:last-child{animation:none}.reveal-path{scroll-behavior:auto!important}}
+
+/* The reveal keeps each contribution visually distinct and readable. */
+#reveal{padding:clamp(12px,2.4vw,25px);border:1px solid #d9cfee;border-radius:24px;background:radial-gradient(ellipse at 0% 0%,#d7f0e8,transparent 48%),linear-gradient(135deg,#f7f1ff,#eae5ff)}
+.album-caption{display:flex;align-items:center;gap:10px;margin:14px 0 4px}
+.album-symbol{width:42px;height:42px;border-radius:14px;background:#e2d7ff;color:#50359d}
+.reveal-heading h2{color:#312355}.reveal-path{padding:15px 4px 20px;align-items:stretch}
+.reveal-card{border:1px solid #d8cbed;border-top:5px solid #7558c2;background:#fff;box-shadow:0 7px 18px #3a24551a;min-height:130px}
+.reveal-card small{color:#554574;font-weight:700;background:#f1ebff;border-radius:9px;padding:4px 8px;justify-self:start}
+.reveal-card[data-kind=draw] small{background:#e2f5ee;color:#165c49}
+.path-arrow{display:grid;place-items:center;align-self:center;flex:none;width:29px;height:29px;border-radius:50%;background:#dfd3fa;color:#51368f;font-weight:800}
+.reveal-controls{background:#ffffffdb;box-shadow:none}.phone-hero{box-shadow:0 12px 30px #38245b24}
+@media(max-width:600px){
+ .reveal-path{display:grid;overflow:visible;gap:6px;scroll-snap-type:none}
+ .reveal-card{min-height:0;width:100%;padding:12px}
+ .path-arrow{justify-self:center;transform:rotate(-90deg)}
+ .reveal-path canvas{max-height:300px;object-fit:contain}
+}

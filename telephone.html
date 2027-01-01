@@ -38,7 +38,7 @@
 <div class="panel"><span class="eyebrow dark">بازیکنان</span><h2>اتاق انتظار</h2><p class="muted">پس از ورود دوستان، میزبان بازی را آغاز می‌کند.</p><div id="roster" class="roster"></div></div>
 <div class="panel settings-panel"><span class="eyebrow dark">تنظیمات میزبان</span><h2>قوانین زنجیره</h2>
 <label>زمان هر مرحله<select id="duration"><option value="30">۳۰ ثانیه</option><option value="60">۶۰ ثانیه</option><option value="90" selected>۹۰ ثانیه</option><option value="120">۲ دقیقه</option><option value="180">۳ دقیقه</option><option value="300">۵ دقیقه</option></select></label>
-<label>تعداد مراحل هر زنجیره<select id="steps"></select></label><p class="muted">هر بازیکن در هر مرحله یک متن یا تصویر متفاوت دریافت می‌کند.</p>
+<label>تعداد مراحل هر زنجیره<select id="steps"></select></label><p class="muted">هر بازیکن در هر مرحله یک متن یا تصویر متفاوت دریافت می‌کند. پاسخ ناتمام در پایان زمان خودکار ثبت می‌شود.</p>
 <button id="start" class="primary wide">شروع زنجیره‌ها</button></div></section>
 <section id="play" hidden>
 <div class="step-heading"><div><span id="stepLabel" class="eyebrow dark"></span><h2 id="taskTitle"></h2></div><span id="taskBadge" class="task-badge"></span></div>
@@ -58,7 +58,7 @@
 <div id="revealControls" class="panel reveal-controls" hidden><label>انتخاب زنجیره<select id="chainSelect"></select></label>
 <div class="tool-actions"><button id="prev" class="quiet">قبلی</button><button id="auto" class="primary">پخش خودکار</button><button id="next" class="quiet">بعدی</button></div>
 <div class="tool-actions"><button id="unlockAlbum" class="quiet">باز کردن کل آلبوم</button><button id="restart" class="quiet">بازی دوباره</button></div></div>
-<div id="revealLabel" class="muted"></div><div id="path" class="reveal-path"></div>
+<div class="album-caption"><span class="album-symbol">⇄</span><div><small>مسیر تغییر داستان</small><div id="revealLabel" class="muted"></div></div></div><div id="path" class="reveal-path"></div>
 <div id="albumPicker" class="panel" hidden><label>مرور زنجیره‌ها<select id="localChain"></select></label></div>
 </section>
 </section>

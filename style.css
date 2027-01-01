@@ -149,3 +149,15 @@ input:not([type=range]),textarea,select{background:#fbfaff;border-color:#d4d0e7}
 .mode-card strong,.mode-card small{display:block}.mode-card small{color:var(--muted);font-size:.8rem}
 .mode-icon{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:13px;background:#e8dfff;color:#5136a8;font-size:1.55rem;font-weight:700}
 @media(max-width:480px){.mode-card{padding:9px;gap:6px;align-items:start}.mode-icon{width:29px;height:29px;border-radius:9px;font-size:1.15rem}.mode-card strong{font-size:.86rem}.mode-card small{font-size:.68rem}}
+
+/* Game results */
+.results-showcase{position:relative;overflow:hidden;padding:clamp(16px,3vw,32px);border:1px solid #d5c9f0;border-radius:26px;margin:12px 0 18px;background:radial-gradient(ellipse at 5% 0%,#d0f0e5,transparent 55%),linear-gradient(125deg,#f9f2ff,#e7e1ff);box-shadow:0 12px 35px #49357618}
+.showcase-head{display:flex;align-items:center;gap:12px;color:#312355}
+.showcase-head small,.album-caption small{font-weight:700;color:#58428c}
+.showcase-badge,.album-symbol{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:17px;background:#fff2c7;color:#755014;font-size:1.6rem;box-shadow:0 4px 12px #50377a19}
+.result-word{font-size:clamp(1.7rem,5vw,3rem);font-weight:800;color:#382365;margin:8px 0;overflow-wrap:anywhere}
+.podium-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:9px;margin-top:12px}
+.podium-card{position:relative;display:grid;gap:2px;align-content:center;min-height:84px;background:#fff;border:1px solid #e1d8f1;border-bottom:4px solid var(--team-color);border-radius:16px;padding:12px;box-shadow:0 4px 10px #49357610;color:#292344}
+.podium-card[data-winner=true]{background:#fff8df;border-color:#e8c66c;border-bottom-color:#b27a19}
+.podium-card small{color:#554b70}.rank-mark{font-size:.8rem;color:#695a86;font-weight:800}.podium-card[data-winner=true] .rank-mark{color:#865b0b}
+@media(prefers-reduced-motion:no-preference){.results-showcase:not([hidden]){animation:result-in .35s ease-out}@keyframes result-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}}

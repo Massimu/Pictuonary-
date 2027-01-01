@@ -54,7 +54,7 @@ test('pause, timeout, invalid drawings and missing tasks',()=>{
  assert.equal(T.submit(s,'host',0,{text:'a'},3000),false);
  assert.equal(T.advance(s,50000),false);
  T.pause(s,50000);assert.equal(s.deadline,79000);
- assert.equal(T.advance(s,79000),true);
+ assert.equal(T.advance(s,79000+T.GRACE),true);
  assert.equal(T.view(s,'host').task.previous.kind,'missing');
  assert.equal(T.cleanDrawing([{p:[[NaN,0],[-1,0]]}]),null);
  assert.equal(T.submit(s,'host',1,{strokes:[]},80000),false);

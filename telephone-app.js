@@ -6,6 +6,22 @@ let mode=null,room=null,model=null,view=null,self='host',invite='',online=false,
 let taskKey='',pending=null,lastSent=0,lastSync=0,lastSecond=-1,strokes=[],drawing=false,ink=Telephone.colors[0],eraser=false;
 let browse=-1,albumData=null,lastPath='',toastTimer=0,exportIndex=-1;
 const authPeers=new Set();
+let draftDirty=false,draftSent=0,draftRevision=0,draftStorageKey='',lastDraftSave=0;
+function markDraft(){draftDirty=true}
+function flushDraft(force=false){
+ const v=current(),now=Date.now();
+ if(!v||v.phase!=='play'||v.paused||v.submitted||pending)return;
+ if(!force&&now-draftSent<800)return;
+ if(!draftDirty&&!force&&now-draftSent<4000)return;
+ const payload=v.task.kind==='draw'?{strokes:JSON.parse(JSON.stringify(strokes))}:{text:$('textInput').value};
+ draftRevision=Math.max(draftRevision+1,now);
+ if(draftStorageKey)write(draftStorageKey,payload);
+ if(mode==='host'){
+  Telephone.setDraft(model,self,v.run,v.step,payload,draftRevision);
+  if(now-lastDraftSave>1500||force){save();lastDraftSave=now}
+ }else if(!online||!room?.send('host',{type:'draft',run:v.run,step:v.step,revision:draftRevision,payload}))return;
+ draftDirty=false;draftSent=now;
+}
 function node(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
 function read(k,store=sessionStorage){try{return JSON.parse(store.getItem(k))}catch{return null}}
 function write(k,v,store=sessionStorage){try{store.setItem(k,JSON.stringify(v))}catch{}}
@@ -34,7 +50,16 @@ function inviteUrl(id,key,identity){
 async function hostConnect(saved){
  invite=inviteUrl(saved.id,saved.key,saved.identity);
  room=new Online.Room({room:saved.id,secret:saved.key,id:'host',host:true,identity:saved.identity,onData:hostReceive,onStatus:t=>{$('connection').textContent=t}});
- room.onPeerClose=id=>{authPeers.delete(id);const p=model?.players.find(x=>x.id===id);if(p){p.connected=false;publish()}};
+ room.onConnection=connected=>{
+  if(!connected&&model?.phase==='play'&&!model.paused){flushDraft(true);Telephone.pause(model);model.autoPaused=true;publish()}
+ };
+ room.onPeerClose=id=>{
+  authPeers.delete(id);const p=model?.players.find(x=>x.id===id);
+  if(p){p.connected=false;
+   if(model.phase==='play'&&!model.paused&&model.order.includes(id)){flushDraft(true);Telephone.pause(model);model.autoPaused=true}
+   publish()
+  }
+ };
  await room.connect();
 }
 function hostReceive(id,msg){
@@ -44,17 +69,26 @@ function hostReceive(id,msg){
   const p=model.players.find(x=>x.id===id);
   if(p){
    if(p.auth!==msg.auth){room.send(id,{type:'error',text:'شناسه بازیکن معتبر نیست.'});return false}
-   if(msg.keepalive&&p.connected&&authPeers.has(id))return true;
+   if(msg.keepalive&&p.connected&&authPeers.has(id)){sendView(id);return true}
    p.connected=true;
   }else if(!Telephone.join(model,id,msg.name,msg.auth)){
    room.send(id,{type:'error',text:'اتاق پر است، نام تکراری است یا بازی شروع شده.'});return false;
   }
-  authPeers.add(id);publish();return true;
+  authPeers.add(id);
+  if(model.phase==='play'&&model.paused&&model.autoPaused&&model.order.every(x=>model.players.find(p=>p.id===x)?.connected)){
+   model.autoPaused=false;Telephone.pause(model);
+  }
+  publish();return true;
  }
  if(!authPeers.has(id)||!model.players.some(p=>p.id===id&&p.connected))return false;
  if(msg.type==='sync'){sendView(id);return true}
+ if(msg.type==='draft'){
+  if(Telephone.setDraft(model,id,msg.run,msg.step,msg.payload,msg.revision)&&Date.now()-lastDraftSave>1500){save();lastDraftSave=Date.now()}
+  return true;
+ }
  if(msg.type==='submit'){
-  Telephone.submit(model,id,msg.step,msg.payload);publish();return true;
+  if(msg.run===(model.run||0))Telephone.submit(model,id,msg.step,msg.payload);
+  publish();return true;
  }
  if(msg.type==='album'){
   const c=Telephone.albumChain(model,msg.index);
@@ -101,7 +135,7 @@ $('joinForm').onsubmit=async e=>{
 function guestReceive(_,msg){
  if(mode!=='guest'||!msg)return;
  if(msg.type==='view'){
-  online=true;clockOffset=Number.isFinite(msg.now)?msg.now-Date.now():0;
+  online=true;draftDirty=true;clockOffset=Number.isFinite(msg.now)?msg.now-Date.now():0;
   if(!view||view.phase!==msg.value.phase||view.step!==msg.value.step)pending=null;
   view=msg.value;
   if(view.submitted)pending=null;
@@ -130,9 +164,9 @@ $('start').onclick=()=>{
  Telephone.configure(model,$('duration').value,$('steps').value);
  if(Telephone.start(model)){GameSound.play('turn');publish()}
 };
-$('pause').onclick=()=>{if(mode==='host'&&Telephone.pause(model))publish()};
+$('pause').onclick=()=>{if(mode==='host'){if(!model.paused)flushDraft(true);model.autoPaused=false;if(Telephone.pause(model))publish()}};
 $('skip').onclick=()=>{if(mode==='host'&&confirm('این مرحله پایان یابد؟ پاسخ‌های ثبت‌نشده خالی می‌مانند.')){
- if(Telephone.advance(model,Date.now(),true))publish();
+ flushDraft(true);if(Telephone.advance(model,Date.now(),true))publish();
 }};
 function revealAction(action){if(mode==='host'&&Telephone.revealControl(model,action)){publish()}}
 $('prev').onclick=()=>revealAction('prev');$('next').onclick=()=>revealAction('next');
@@ -183,16 +217,16 @@ function picture(lines){
 function point(e){
  const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))];
 }
-function drawEnabled(){const v=current();return !!v&&v.phase==='play'&&!v.paused&&!v.submitted&&!pending&&v.task?.kind==='draw'}
+function drawEnabled(){const v=current();return !!v&&v.phase==='play'&&!v.paused&&!v.submitted&&!pending&&v.deadline>(Date.now()+clockOffset)&&v.task?.kind==='draw'}
 canvas.onpointerdown=e=>{
  if(!drawEnabled()||strokes.length>=150||drawing||strokes.reduce((n,s)=>n+s.p.length,0)>=1800)return;
  e.preventDefault();drawing=true;canvas.setPointerCapture(e.pointerId);
- strokes.push({c:eraser?'#ffffff':ink,w:Number($('width').value)/1000*(eraser?2:1),p:[point(e)]});paint(canvas,strokes);
+ strokes.push({c:eraser?'#ffffff':ink,w:Number($('width').value)/1000*(eraser?2:1),p:[point(e)]});markDraft();paint(canvas,strokes);
 };
 canvas.onpointermove=e=>{
  if(!drawing||!drawEnabled())return;e.preventDefault();
  const s=strokes.at(-1),count=strokes.reduce((n,x)=>n+x.p.length,0);if(count>=1800)return;
- s.p.push(point(e));paint(canvas,strokes);
+ s.p.push(point(e));markDraft();paint(canvas,strokes);
 };
 const endStroke=()=>drawing=false;
 canvas.onpointerup=endStroke;canvas.onpointercancel=endStroke;canvas.onlostpointercapture=endStroke;
@@ -205,9 +239,9 @@ function palette(){
  });$('erase').setAttribute('aria-pressed',String(eraser));
 }
 $('erase').onclick=()=>{eraser=!eraser;palette()};
-$('undo').onclick=()=>{if(drawEnabled()){strokes.pop();paint(canvas,strokes)}};
-$('clear').onclick=()=>{if(drawEnabled()&&confirm('بوم پاک شود؟')){strokes=[];paint(canvas,strokes)}};
-$('textInput').oninput=()=>$('charCount').textContent=fa($('textInput').value.length)+' / ۱۸۰';
+$('undo').onclick=()=>{if(drawEnabled()){strokes.pop();markDraft();paint(canvas,strokes)}};
+$('clear').onclick=()=>{if(drawEnabled()&&confirm('بوم پاک شود؟')){strokes=[];markDraft();paint(canvas,strokes)}};
+$('textInput').oninput=()=>{ $('charCount').textContent=fa($('textInput').value.length)+' / ۱۸۰';markDraft() };
 $('textForm').onsubmit=e=>{e.preventDefault();submit()};
 $('idea').onclick=()=>{
  const prompts=['گربه‌ای که دوچرخه می‌راند','پنگوئنی در بازار','هفت‌سین روی ماه','یک اژدها در آشپزخانه','مسافری با چمدان پر از انار'];
@@ -223,16 +257,21 @@ function submit(){
   if(Telephone.submit(model,self,v.step,payload)){GameSound.play('correct');publish()}return;
  }
  if(!online){toast('ارتباط قطع است؛ پاسخ شما در صفحه باقی می‌ماند.');return}
- pending={type:'submit',step:v.step,payload};sendPending();render();
+ pending={type:'submit',run:v.run,step:v.step,payload};sendPending();render();
 }
 function sendPending(){
  if(mode==='guest'&&online&&pending&&room?.send('host',pending))lastSent=Date.now();
 }
 $('submit').onclick=submit;
 function renderPlay(v){
- const kind=v.task?.kind||'text',key=v.step+':'+kind;
+ const kind=v.task?.kind||'text',key=v.run+':'+v.step+':'+kind;
  if(key!==taskKey){
-  taskKey=key;strokes=[];drawing=false;eraser=false;$('textInput').value='';$('textInput').oninput();paint(canvas);palette();
+  if(draftStorageKey)remove(draftStorageKey);
+  taskKey=key;strokes=[];drawing=false;eraser=false;draftSent=0;draftDirty=false;draftRevision=0;
+  draftStorageKey='telephone-draft:'+((mode==='host'?read(HOST)?.id:params.get('room'))||'room')+':'+v.run+':'+v.step;
+  const draft=read(draftStorageKey);
+  $('textInput').value=draft?.text||'';strokes=Telephone.cleanDrawing(draft?.strokes)||[];
+  $('textInput').oninput();paint(canvas,strokes);palette();
   const ref=$('reference');ref.replaceChildren();ref.hidden=!v.task?.previous;
   if(v.task?.previous){
    const prev=v.task.previous;ref.append(node('small',kind==='draw'?'این متن را نقاشی کنید':'این تصویر را حدس بزنید'));
@@ -250,7 +289,8 @@ function renderPlay(v){
  $('textLabel').textContent= v.step===0?'جمله یا ایده شما':'حدس شما';
  // Keep the label's textarea intact when updating its caption.
  if(!$('textInput'))throw Error('Missing input');
- $('submit').disabled=v.paused||!!pending||(mode==='guest'&&!online);
+ $('textInput').disabled=v.paused||!!pending||v.deadline<=(Date.now()+clockOffset);
+ $('submit').disabled=v.paused||!!pending||(mode==='guest'&&!online)||v.deadline+Telephone.GRACE<=(Date.now()+clockOffset);
  $('submit').textContent=pending?'در حال ارسال…':'ثبت و ارسال';
  $('hostPlay').hidden=mode!=='host';$('pause').textContent=v.paused?'ادامه زمان':'توقف زمان';
  $('progressList').replaceChildren();
@@ -278,7 +318,8 @@ function renderReveal(v){
  entries.forEach((entry,i)=>{
   if(i)path.append(node('span','←','path-arrow'));
   const card=node('article',null,'reveal-card');card.dataset.kind=entry.kind;
-  card.append(node('small',fa(i+1)+' · '+nameOf(entry.author,v)));
+  const kindLabel=entry.kind==='draw'?'نقاشی':entry.kind==='missing'?'بدون پاسخ':i===0?'ایده آغازین':'حدس';
+  card.append(node('small',fa(i+1)+' · '+kindLabel+' · '+nameOf(entry.author,v)));
   if(entry.kind==='text')card.append(node('strong',entry.text));
   else if(entry.kind==='draw')card.append(picture(entry.strokes));
   else card.append(node('strong','بدون پاسخ'));
@@ -294,26 +335,35 @@ function render(){
  $('phase').textContent=v.phase==='lobby'?'اتاق انتظار':v.phase==='play'?'زنجیره زنده':'آلبوم مشترک';
  $('title').textContent=v.phase==='lobby'?'آماده‌سازی اتاق':v.phase==='play'?'تلفن نقاشی':'نمایش داستان‌ها';
  $('presence').textContent=fa(v.players.filter(p=>p.connected).length)+' بازیکن آنلاین';
- if(v.phase==='lobby'){taskKey='';browse=-1;albumData=null;lastPath='';renderLobby(v)}
+ if(v.phase==='lobby'){if(draftStorageKey)remove(draftStorageKey);draftStorageKey='';taskKey='';browse=-1;albumData=null;lastPath='';renderLobby(v)}
  if(v.phase==='play'){browse=-1;albumData=null;lastPath='';renderPlay(v)}
- if(v.phase==='reveal')renderReveal(v);
+ if(v.phase==='reveal'){if(draftStorageKey)remove(draftStorageKey);draftStorageKey='';renderReveal(v)}
  updateClock();
 }
 function updateClock(){
  const v=current();if(!v||!mode)return;
- const connected=mode==='host'?!!room?.mqtt?.ready:online&&!!room?.mqtt?.ready&&Date.now()-(room.lastHost||0)<20000;
+ const connected=mode==='host'?!!room?.mqtt?.ready:online&&!!room?.mqtt?.ready&&Date.now()-(room.lastHost||0)<45000;
  $('connection').textContent=connected?'زنده و همگام':'در حال اتصال مجدد';
  $('connection').closest('.live-bar').dataset.state=connected?'live':'offline';
  const play=v.phase==='play';$('clock').hidden=!play;$('timeBar').hidden=!play;
  if(!play){$('progressText').textContent=v.phase==='reveal'?'نمایش زنجیره‌ها':'اتاق انتظار';return}
  const ms=v.paused?v.remaining:Math.max(0,v.deadline-(Date.now()+clockOffset));
- const n=Math.ceil(ms/1000);$('clock').textContent=fa(n);$('clock').classList.toggle('urgent',n<=10);
+ const n=Math.ceil(ms/1000);
+ $('textInput').disabled=v.paused||!!pending||n===0;
+ $('clock').textContent=fa(n);
+ $('taskBadge').textContent=n===0?'در حال ثبت خودکار':v.task?.kind==='draw'?'تصویر':'متن';$('clock').classList.toggle('urgent',n<=10);
  $('timeBar').style.setProperty('--remaining',Math.min(100,ms/(v.settings.seconds*10))+'%');
  if(n<=10&&n>0&&n!==lastSecond&&!v.paused)GameSound.play('tick',n);
  lastSecond=n;
  if(!connected&&mode==='guest')$('submit').disabled=true;
 }
 function tick(){
+ const v=current();
+ if(v?.phase==='play'&&!v.paused){
+  const remaining=v.deadline-(Date.now()+clockOffset);
+  if(remaining<=0&&remaining>-Telephone.GRACE&&Date.now()-draftSent>800)flushDraft(true);
+  else if(remaining>0)flushDraft();
+ }
  if(mode==='host'&&model){
   if(model.phase==='play'&&Telephone.advance(model)){GameSound.play('turn');publish()}
   else if(model.phase==='reveal'&&model.reveal.playing&&Date.now()>=model.reveal.nextAt){

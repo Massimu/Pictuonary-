@@ -2,10 +2,11 @@
 (function(root){
 'use strict';
 const colors=['#252243','#6548c7','#e05275','#218e81','#3476cf','#e59a25','#ffffff'];
+const GRACE=4000;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number(v)||0));
 function create(id,name){
  return {schema:1,phase:'lobby',players:[{id,name:name.trim().slice(0,24),connected:true}],
-  settings:{seconds:90,steps:0},order:[],chains:[],step:0,deadline:0,paused:false,remaining:0,advanceAt:0,
+  run:0,drafts:{},settings:{seconds:90,steps:0},order:[],chains:[],step:0,deadline:0,paused:false,remaining:0,advanceAt:0,
   reveal:{chain:0,step:0,playing:false,nextAt:0,complete:false,unlocked:false}};
 }
 function join(s,id,name,auth){
@@ -21,7 +22,7 @@ function start(s,now=Date.now()){
  if(s.phase!=='lobby')return false;
  const ids=s.players.filter(p=>p.connected).map(p=>p.id);if(ids.length<2)return false;
  const steps=s.settings.steps?Math.min(Math.max(3,ids.length),Math.max(2,s.settings.steps)):Math.max(3,ids.length);
- s.order=ids;s.totalSteps=steps;s.chains=ids.map(owner=>({owner,entries:[]}));
+ s.run=(s.run||0)+1;s.drafts={};s.order=ids;s.totalSteps=steps;s.chains=ids.map(owner=>({owner,entries:[]}));
  s.phase='play';s.step=0;s.deadline=now+s.settings.seconds*1000;s.paused=false;s.advanceAt=0;return true;
 }
 function author(s,chain,step){return s.order[(chain+step)%s.order.length]}
@@ -44,7 +45,7 @@ function cleanDrawing(input){
  return out.length?out:null;
 }
 function submit(s,id,step,payload,now=Date.now()){
- if(s.phase!=='play'||s.paused||step!==s.step||now>=s.deadline)return false;
+ if(s.phase!=='play'||s.paused||step!==s.step||now>=s.deadline+GRACE)return false;
  const chain=chainFor(s,id),c=s.chains[chain];
  if(!c||author(s,chain,step)!==id||c.entries[step])return false;
  const kind=step%2?'draw':'text';let value;
@@ -54,10 +55,23 @@ function submit(s,id,step,payload,now=Date.now()){
  if(s.chains.every(x=>x.entries[step]))s.advanceAt=now+1200;
  return true;
 }
+// Drafts are private to the host. A newer revision replaces the previous one.
+function setDraft(s,id,run,step,payload,revision,now=Date.now()){
+ if(s.phase!=='play'||s.paused||run!==(s.run||0)||step!==s.step||now>=s.deadline+GRACE||!s.order.includes(id))return false;
+ const c=s.chains[chainFor(s,id)];if(!c||c.entries[step])return false;
+ s.drafts=s.drafts||{};if(!Number.isSafeInteger(revision)||revision<0||revision<=(s.drafts[id]?.revision??-1))return false;
+ const value=step%2?cleanDrawing(payload?.strokes):String(payload?.text||'').trim().slice(0,180);
+ s.drafts[id]={revision,payload:step%2?{strokes:value}:{text:value}};return true;
+}
 function advance(s,now=Date.now(),force=false){
  if(s.phase!=='play'||(s.paused&&!force))return false;
  if(force)s.paused=false;
- if(!force&&now<s.deadline&&(!s.advanceAt||now<s.advanceAt))return false;
+ if(!force&&now<s.deadline+GRACE&&(!s.advanceAt||now<s.advanceAt))return false;
+ // At timeout or host skip, confirm the most recent received draft for each player.
+ for(const id of s.order){
+  const draft=s.drafts?.[id];if(draft)submit(s,id,s.step,draft.payload,Math.min(now,s.deadline-1));
+ }
+ s.drafts={};
  for(let c=0;c<s.chains.length;c++)if(!s.chains[c].entries[s.step])
   s.chains[c].entries[s.step]={kind:'missing',author:author(s,c,s.step)};
  if(s.step+1>=s.totalSteps){
@@ -90,7 +104,7 @@ function selectChain(s,index){
 }
 function view(s,id){
  const base={phase:s.phase,players:s.players.map(({auth,...p})=>p),settings:{...s.settings},
-  step:s.step,totalSteps:s.totalSteps||0,deadline:s.deadline,paused:s.paused,remaining:s.remaining,
+  run:s.run||0,step:s.step,totalSteps:s.totalSteps||0,deadline:s.deadline,paused:s.paused,remaining:s.remaining,
   submitted:s.chains.some(c=>c.entries[s.step]?.author===id),count:s.chains.filter(c=>c.entries[s.step]).length,
   total:s.chains.length};
  if(s.phase==='play'){
@@ -106,9 +120,9 @@ function view(s,id){
 }
 function lobby(s){
  if(s.phase!=='reveal')return false;
- s.phase='lobby';s.order=[];s.chains=[];s.step=0;s.totalSteps=0;s.paused=false;s.deadline=0;s.advanceAt=0;return true;
+ s.phase='lobby';s.drafts={};s.order=[];s.chains=[];s.step=0;s.totalSteps=0;s.paused=false;s.deadline=0;s.advanceAt=0;return true;
 }
 function albumChain(s,i){return s.phase==='reveal'&&(s.reveal.unlocked||s.reveal.complete)&&Number.isInteger(i)&&i>=0&&i<s.chains.length?s.chains[i]:null}
-const api={albumChain,colors,create,join,configure,start,author,chainFor,cleanDrawing,submit,advance,pause,revealControl,selectChain,view,lobby};
+const api={GRACE,setDraft,albumChain,colors,create,join,configure,start,author,chainFor,cleanDrawing,submit,advance,pause,revealControl,selectChain,view,lobby};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Telephone=api;
 })(globalThis);
