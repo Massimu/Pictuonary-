@@ -1,33 +1,27 @@
 # نقاشی و حدس
 
-A Persian, right-to-left Pictionary-style party game for 2–8 players. The app is a static, installable web app with a touch drawing canvas, 368 original word prompts in three levels, custom words, categories, timed rounds, team scores and host controls.
+A Persian online drawing and guessing game for a host and up to 15 guests. The host creates a room, shares its private invitation link, arranges the teams and configures the game in the lobby. Each player joins on their own device with a nickname.
 
-## Play
+## Rules
 
-Choose **یک دستگاه** for pass-and-play or **اتاق آنلاین** to create a room. In online play, share the invitation privately. Each player opens it on their own phone and enters a room nickname. The host stays connected. Nicknames and team assignments remain associated with the same browser tab when it reconnects.
+- Two or more teams can play, including one-person teams. The host sets the team count and assigns players or balances teams automatically.
+- Drawing rotates between teams and then between the least-used members of each team. Only the artist receives the current word before the result.
+- Everyone except the artist sees the live board and can submit guesses. Each team scores once per round for its first correct guess. Other members can still guess while the round is open.
+- Points are calculated on the host using the remaining time. The formula is 100 plus 900 times the fraction of time remaining, rounded down. Faster guesses score more. If another team solves the word, the artist's team receives the configured bonus once.
+- A round ends when every eligible team has solved, time expires or the host ends it. The host can pause, skip and accept equivalent answers manually.
+- The host sets rounds, duration, level, category and optional custom words. There are 368 built-in Persian prompts.
+- Correct guesses and final winners receive a random playful Persian message and a chime. Speech uses an available Persian browser voice; the browser may use a speech service. If no Persian voice is available, the text and chime still appear. Sound can be muted per device.
 
-### Team rules
+## Connectivity
 
-Select **تیمی** for team play. Choose two to four teams, with at least two connected players on every team. In the lobby each guest can choose their own team and the host can arrange everyone. Teams alternate drawing turns, with the least-used artist on each team selected first. For four players, choose two teams of two.
+The host must stay online. WebRTC carries the live board and game events. Encrypted signaling uses ntfy and connection discovery uses Google STUN. These services receive network metadata. Some restrictive networks block direct WebRTC connections, and public signaling services can rate-limit or go offline. There is no TURN relay. Invitation links are capabilities and should be shared privately.
 
-During preparation only the artist sees the word. During drawing, only the artist can draw and privately reveal the word. Teammates can guess. Other teams watch the board and countdown, and cannot submit a scoring guess. The first correct teammate scores for their team. The word is revealed to everyone at the end of the round. The host can pause, skip or award a valid teammate for an equivalent answer. Easy, medium and hard score 1, 2 and 3 points. Select **آزاد** to allow all non-artists to guess, including with only two players.
+A player identity is stored in browser storage for reconnection. Clearing that storage can prevent reclaiming a seat. Host refresh attempts to recover the room in the same tab and pauses an active round. The host is trusted and can inspect the authoritative game state.
 
-In pass-and-play, hand the device to the named artist to reveal the word, hide it, then hand it to the eligible guessers. Select the player who guessed. The host can adjust teams before starting.
+## Optional encrypted backup
 
-The sound button controls device-local effects. Countdown ticks play from 10 seconds, with a higher pitch near zero. Wrong guesses produce an “اوه اوه اوه!” message and a three-note sound on the guesser's device. Correct answers and turns have distinct sounds. Browsers require a touch or keypress before playing audio.
+The host can enable encrypted snapshots in a separate private GitHub repository using a fine-grained token with Contents read/write and a password of at least 12 characters. Credentials remain in page memory. Backups use AES-GCM and PBKDF2. Restore creates a new room invitation. Players must use the same browser identity to reclaim their previous seats. This is optional and is not required for live play. GitHub API and account limits apply.
 
-The latest host/local game is saved on the current device. Reloading the same host tab attempts to reconnect the room using session storage; an active timer is paused on recovery. Guests reopening the same invitation in the same tab reconnect with their saved nickname. Closing tabs or clearing browser storage can lose the session. A saved game can also be resumed locally from the home screen.
+## Deployment and tests
 
-## Online rooms and privacy
-
-Live game state uses WebRTC data channels. The invitation contains a random room ID and encryption key in the URL fragment. Signaling messages are encrypted with AES-GCM and relayed via the public ntfy service. Google STUN is used to establish connections. These services receive network metadata. Some restrictive networks block direct WebRTC connections, and the game has no TURN relay. Public ntfy rate limits or outages may interrupt room setup. Anyone with the invite can request to join; share it only with trusted players. The host is authoritative and can inspect the game state. No account or paid API is required by the app.
-
-## Optional GitHub backup
-
-The host can open **پشتیبان**, enter a separate **private** GitHub repository, a fine-grained token restricted to that repository with Contents read/write permission, and a password of at least 12 characters. The browser encrypts snapshots with AES-GCM using a PBKDF2-derived key before writing `pictionary-backup.json`. Credentials are held in memory only. Reconnect after closing or refreshing the page. Changes are coalesced to reduce commits. A conflicting remote change stops writes; restore the latest backup before continuing. Use **بازیابی از GitHub** to restore on another device. Never put tokens or passwords in the public app repository. Losing the encryption password makes the backup unreadable. GitHub API and account limits apply.
-
-## Publish and test
-
-In repository Settings → Pages, select **GitHub Actions** as the source. Push to `main` or run **Test and publish** from Actions. The workflow runs the Node tests and deploys the static files. No build dependencies or server are required.
-
-Run tests locally with `node --test tests/*.test.cjs`. Serve locally with `python3 -m http.server 8000` and open `http://localhost:8000`. WebRTC, Web Crypto and service workers require a secure context on remote devices, so use HTTPS for online play and installation. Offline play works after the first successful load and service-worker installation.
+GitHub Actions runs `node --test tests/*.test.cjs` and deploys to GitHub Pages from `main`. Set Settings → Pages → Source to GitHub Actions. Serve locally using `python3 -m http.server 8000`; use HTTPS for remote browser access. Automated tests cover the game rules, scoring, privacy, encryption and a simulated host UI flow. Real multi-device WebRTC and browser speech behavior still require device testing.

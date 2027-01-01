@@ -1,0 +1,45 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+test('host lobby, guest joins, drawing and scoring render without missing controls',async()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),ids=new Map();
+ class El{
+  constructor(tag='div'){this.tag=tag;this.children=[];this.style={setProperty(){}};this.dataset={};this.value='';this.classList={toggle(){},add(){},remove(){}}}
+  append(...x){this.children.push(...x)} prepend(...x){this.children.unshift(...x)}
+  replaceChildren(...x){this.children=[...x];if(this.tag==='select')this.value=x[0]?.value||''}
+  add(x){this.children.push(x);if(this.children.length===1)this.value=x.value}
+  get options(){return this.children} setAttribute(){} removeAttribute(){}
+  querySelector(){return new El()} showModal(){} close(){} getContext(){return {}}
+ }
+ for(const m of html.matchAll(/<([a-z]+)[^>]*\bid="([^"]+)"/g))ids.set(m[2],new El(m[1]));
+ for(const [id,val] of Object.entries({roundCount:'6',seconds:'60',level:'mixed',artistBonus:'100',customLevel:'medium'}))ids.get(id).value=val;
+ const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)}};
+ const document={getElementById(id){assert.ok(ids.has(id),'missing #'+id);return ids.get(id)},createElement:t=>new El(t),querySelectorAll:()=>[],addEventListener(){},activeElement:null};
+ class Option{constructor(text,value){this.text=text;this.value=value}}
+ let activeRoom;
+ class Room{constructor(o){this.o=o;this.sent=[];activeRoom=this}async connect(){}send(id,msg){this.sent.push({id,msg});return true}close(){}}
+ const context=vm.createContext({document,Option,Game:require('../game.js'),PersianWords:require('../words.js'),
+  GameSound:{enabled:true,setEnabled(){},unlock(){},play(){},reaction(){return 'آفرین'}},
+  Online:{Room,token:n=>'a'.repeat(Math.ceil(n*4/3))},GameBackup:{},URL,URLSearchParams,
+  location:{href:'https://example.test/',hash:'',pathname:'/'},localStorage:storage(),sessionStorage:storage(),
+  navigator:{},isSecureContext:false,window:{scrollTo(){}},setInterval(){},setTimeout(){return 1},clearTimeout(){},
+  requestAnimationFrame(){return 1},confirm:()=>true,console});
+ vm.runInContext(fs.readFileSync(require.resolve('../app.js'),'utf8'),context);
+ ids.get('hostName').value='مریم';
+ await ids.get('createForm').onsubmit({preventDefault(){}});
+ const run=s=>vm.runInContext(s,context);
+ assert.equal(run('state.phase'),'lobby');
+ activeRoom.o.onData('guestOne1234567890',{type:'join',name:'علی',auth:'a'.repeat(32)});
+ activeRoom.o.onData('guestTwo1234567890',{type:'join',name:'سارا',auth:'b'.repeat(32)});
+ activeRoom.o.onData('guestThree123456789',{type:'join',name:'رضا',auth:'c'.repeat(32)});
+ assert.equal(run('state.players.length'),4);
+ assert.equal(run('Game.ready(state)'),true);
+ ids.get('configForm').onsubmit({preventDefault(){}});
+ assert.equal(run('state.phase'),'reveal');
+ run("command('ready')");assert.equal(run('state.phase'),'drawing');
+ run("drawCommand({kind:'begin',point:[.2,.3],color:'#2563eb',width:.01})");
+ assert.equal(run('state.strokes.length'),1);
+ activeRoom.o.onData('guestOne1234567890',{type:'guess',text:run('state.word.word')});
+ assert.equal(run('state.solved.length'),1);
+ assert.ok(activeRoom.sent.some(x=>x.msg.type==='reaction'));
+ const publicView=run("Game.view(state,'guestOne1234567890')");
+ assert.equal(publicView.word,null);assert.ok(publicView.players.every(p=>!('auth' in p)));
+});

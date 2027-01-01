@@ -29,5 +29,19 @@ function play(kind,second=0){
   osc.connect(gain);gain.connect(context.destination);osc.start(t);osc.stop(t+(kind==='tick'?.1:.18));
  });
 }
-root.GameSound={unlock,setEnabled,play,get enabled(){return enabled}};
+const cheers=['اوس حسن کارت درسته','عجب برد گوشتی ای','تقلب نکن','وقتمونو تلف کردیم','این چه بازی ایه','دمت گرم، عالی بود!','آفرین، زدی تو خال!','چه حدس خفنی!','قهرمان بازی پیدا شد!','ایول، درست گفتی!'];
+const misses=['اوه اوه اوه!','یه بار دیگه امتحان کن!','نزدیک بود؟ دوباره فکر کن!'];
+function reaction(kind){
+ const list=kind==='win'?cheers:misses,text=list[Math.floor(Math.random()*list.length)];
+ play(kind==='win'?'correct':'wrong');
+ if(enabled&&kind==='win'&&'speechSynthesis' in root&&'SpeechSynthesisUtterance' in root){
+  try{
+   const voices=root.speechSynthesis.getVoices().filter(v=>/^fa(?:-|_|$)/i.test(v.lang));
+   const voice=voices.find(v=>v.localService)||voices[0];
+   if(voice){const u=new SpeechSynthesisUtterance(text);u.voice=voice;u.lang=voice.lang;u.rate=1;u.volume=.8;root.speechSynthesis.cancel();root.speechSynthesis.speak(u)}
+  }catch{}
+ }
+ return text;
+}
+root.GameSound={unlock,setEnabled,play,reaction,get enabled(){return enabled}};
 })(globalThis);

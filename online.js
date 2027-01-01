@@ -68,7 +68,7 @@ class Room{
   if(this.host&&p.type==='hello'){
    if(!/^[a-zA-Z0-9_-]{16,50}$/.test(p.from))return;
    const old=this.peers.get(p.from);if(old?.connected||old&&Date.now()-old.created<15000)return;
-   if(this.peers.size>=7&&!old)return;
+   if(this.peers.size>=15&&!old)return;
    old?.pc.close();await this.makePeer(p.from,true);return;
   }
   if(p.to!==this.id||(!this.host&&p.from!=='host')||this.host&&!this.peers.has(p.from))return;
