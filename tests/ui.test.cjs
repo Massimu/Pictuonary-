@@ -32,6 +32,10 @@ test('host lobby, guest joins, drawing and scoring render without missing contro
  activeRoom.o.onData('guestThree123456789',{type:'join',name:'رضا',auth:'c'.repeat(32)});
  assert.equal(run('state.players.length'),4);
  assert.equal(run('Game.ready(state)'),true);
+ assert.equal(run('state.settings.category'),'classic');
+ ids.get('moreTeams').onclick();assert.equal(run('state.settings.teams'),3);
+ assert.equal(run('Game.ready(state)'),true);
+ ids.get('fewerTeams').onclick();assert.equal(run('state.settings.teams'),2);
  ids.get('configForm').onsubmit({preventDefault(){}});
  assert.equal(run('state.phase'),'reveal');
  run("command('ready')");assert.equal(run('state.phase'),'drawing');

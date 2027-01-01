@@ -4,11 +4,11 @@ const levels=['easy','medium','hard'];
 const normalize=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/ي|ى/g,'ی').replace(/ك/g,'ک').replace(/[\u064b-\u065f]/g,'').replace(/[\u200c\u200d\u200e\u200f]/g,' ').replace(/[\p{P}\p{S}]/gu,' ').replace(/\s+/g,' ').trim();
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,Number(n)||0));
 function pick(bank,level,category,used,random=Math.random){
- const options=bank.filter(w=>(level==='mixed'||w.level===level)&&(!category||category==='all'||w.category===category)&&!used.includes(normalize(w.word)));
+ const options=bank.filter(w=>(level==='mixed'||w.level===level)&&(!category||category==='all'||(category==='classic'?w.classic===true:w.category===category))&&!used.includes(normalize(w.word)));
  return options.length?options[Math.min(options.length-1,Math.floor(random()*options.length))]:null;
 }
 function create(host,settings={}){
- const st={rounds:6,seconds:60,level:'mixed',category:'all',teams:2,artistBonus:100,...settings};
+ const st={rounds:6,seconds:60,level:'mixed',category:'classic',teams:2,artistBonus:100,...settings};
  return {schema:2,players:[{id:host.id,name:String(host.name).trim().slice(0,24),team:0,connected:true}],settings:st,
   scores:Array(st.teams).fill(0),phase:'lobby',round:0,drawer:null,lastTeam:-1,turnCounts:{},word:null,used:[],
   strokes:[],deadline:null,remaining:st.seconds,solved:[],correctIds:[],result:null,log:[]};

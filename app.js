@@ -169,8 +169,8 @@ function command(type,extra={}){
  if(type==='ready'&&state.drawer===self&&Game.start(state)){changed();return}
 }
 function populateCategories(){
- const sel=$('category');sel.replaceChildren(new Option('همه موضوع‌ها','all'));
- for(const c of new Set(PersianWords.words.map(w=>w.category)))sel.add(new Option(c,c));
+ const sel=$('category');sel.replaceChildren(new Option('کلاسیک · پیشنهاد بازی','classic'),new Option('همه موضوع‌ها','all'));
+ for(const c of new Set(PersianWords.words.map(w=>w.category)))if(c!=='کلاسیک')sel.add(new Option(c,c));
  sel.add(new Option('واژه‌های دلخواه','custom'));
 }
 function readCustom(){
@@ -183,7 +183,18 @@ function config(){
 function applyConfig(){
  if(mode!=='host'||state?.phase!=='lobby')return;
  const st=config(),old=state.settings.teams;
- if(Game.configure(state,st)){if(old!==state.settings.teams)Game.autoTeams(state);custom=readCustom();changed()}
+ if(Game.configure(state,st)){
+  // Fill newly created teams while keeping existing assignments wherever possible.
+  if(state.settings.teams>old){
+   const counts=Game.counts(state);
+   for(let i=old;i<counts.length;i++)if(!counts[i]){
+    const largest=counts.indexOf(Math.max(...counts));
+    const player=state.players.findLast(p=>p.connected&&p.team===largest);
+    if(player&&counts[largest]>1&&Game.assign(state,player.id,i)){counts[largest]--;counts[i]++}
+   }
+  }
+  custom=readCustom();changed()
+ }
 }
 $('configForm').onchange=applyConfig;
 $('custom').oninput=()=>{if(mode==='host'){custom=readCustom();save()}};
@@ -196,26 +207,47 @@ $('autoTeams').onclick=()=>{if(mode==='host'&&Game.autoTeams(state))changed()};
 function syncConfig(v){
  const host=mode==='host',count=$('teamCount'),max=Math.max(2,v.players.filter(p=>p.connected).length);
  const desired=v.settings.teams;
- if(count.options.length!==max-1){count.replaceChildren();for(let i=2;i<=max;i++)count.add(new Option(fa(i)+' تیم',String(i)))}
+ if(count.options.length!==max-1){count.replaceChildren();for(let i=2;i<=max;i++)count.add(new Option('تیم '+fa(i),String(i)))}
  count.value=String(desired);
  for(const id of ['teamCount','roundCount','seconds','level','category','artistBonus']){
   const el=$(id);el.disabled=!host;if(document.activeElement!==el)el.value=String(v.settings[id==='roundCount'?'rounds':id==='teamCount'?'teams':id]??'');
  }
  $('configForm').querySelector('details').hidden=!host;
- $('startGame').hidden=!host;$('startGame').disabled=!Game.ready(v);
+ $('lobbyStartBar').hidden=!host;
+ $('startGame').disabled=!Game.ready(v);
+ $('startHint').textContent=Game.ready(v)?'تیم‌ها آماده‌اند':'هر تیم به یک بازیکن نیاز دارد';
+ $('teamTotal').textContent=fa(desired)+' تیم';
+ $('teamStepper').hidden=!host;
+ $('fewerTeams').disabled=desired<=2;
+ $('moreTeams').disabled=desired>=max||desired>=16;
  $('autoTeams').hidden=!host;
+ document.querySelectorAll('[data-setting]').forEach(b=>{
+  b.disabled=!host;b.setAttribute('aria-pressed',String($(b.dataset.setting).value===b.dataset.value));
+ });
 }
+$('fewerTeams').onclick=()=>{if(mode==='host'&&state?.phase==='lobby'&&state.settings.teams>2){$('teamCount').value=String(state.settings.teams-1);applyConfig()}};
+$('moreTeams').onclick=()=>{if(mode==='host'&&state?.phase==='lobby'&&state.settings.teams<Math.min(16,Game.counts(state).reduce((a,b)=>a+b,0))){$('teamCount').value=String(state.settings.teams+1);applyConfig()}};
+document.querySelectorAll('[data-setting]').forEach(b=>b.onclick=()=>{
+ if(mode!=='host')return;$(b.dataset.setting).value=b.dataset.value;applyConfig();
+});
 function renderLobby(v){
  syncConfig(v);const list=$('teamChoices');list.replaceChildren();
  const c=Game.counts(v);
- $('teamHint').textContent=Game.ready(v)?'تیم‌ها آماده‌اند.':'حداقل دو تیم با یک عضو لازم است. میزبان تیم‌ها را تنظیم می‌کند.';
+ $('teamHint').textContent=Game.ready(v)?'برای جابه‌جایی، تیم کنار نام بازیکن را انتخاب کنید.':'حداقل دو تیم با یک عضو لازم است.';
  for(let i=0;i<v.settings.teams;i++){
   const group=node('div',null,'team-group');group.style.setProperty('--team-color',teamColors[i]);
-  group.append(node('strong','تیم '+fa(i+1)+' · '+fa(c[i])+' نفر'));
-  for(const p of v.players.filter(p=>p.team===i)){
-   const row=node('div',null,'team-choice');row.append(node('span',p.name+(p.connected?'':' · قطع')));
-   if(mode==='host'){
-    const sel=node('select');sel.setAttribute('aria-label','تیم '+p.name);
+  const head=node('div',null,'team-card-head');
+  head.append(node('strong','تیم '+fa(i+1)),node('span',fa(c[i])+' نفر','team-badge'));group.append(head);
+  const members=v.players.filter(p=>p.team===i);
+  if(!members.length)group.append(node('p','هنوز بازیکنی ندارد','muted'));
+  for(const p of members){
+   const row=node('div',null,'team-choice'),identity=node('div',null,'player-identity');
+   identity.append(node('span',p.name.slice(0,1),'player-avatar'),node('span',p.name+(p.id==='host'?' · میزبان':'')+(p.connected?'':' · قطع')));
+   row.append(identity);
+   if(mode==='host'&&v.settings.teams===2){
+    row.append(btn('انتقال به تیم '+fa(2-i),()=>{if(Game.assign(state,p.id,1-i))changed()},'move-player'));
+   }else if(mode==='host'){
+    const sel=node('select');sel.setAttribute('aria-label','انتقال '+p.name+' به تیم');
     for(let n=0;n<v.settings.teams;n++)sel.add(new Option('تیم '+fa(n+1),String(n)));
     sel.value=String(p.team);sel.onchange=()=>{if(Game.assign(state,p.id,Number(sel.value)))changed()};row.append(sel);
    }
@@ -258,7 +290,7 @@ function renderControls(v){
 function render(){
  const v=current();if(!v)return;
  $('home').hidden=true;$('roomArea').hidden=false;
- const lobby=v.phase==='lobby';$('lobby').hidden=!lobby;$('play').hidden=lobby;
+ const lobby=v.phase==='lobby';$('timer').hidden=lobby;$('lobby').hidden=!lobby;$('play').hidden=lobby;
  $('inviteBox').hidden=mode!=='host';$('inviteLink').value=invite;
  $('connectionBanner').hidden=mode!=='guest'||guestOnline;
  $('phaseLabel').textContent=({lobby:'اتاق بازی',reveal:'آماده‌سازی',drawing:'نقاشی و حدس',paused:'توقف',result:'نتیجه دور',finished:'پایان بازی'})[v.phase];
@@ -327,7 +359,7 @@ function updateTimer(){
 }
 $('guessForm').onsubmit=e=>{e.preventDefault();const text=$('guess').value.trim();if(text){command('guess',{text});$('guess').value=''}};
 $('leave').onclick=()=>{if(confirm('از اتاق خارج شوید؟ خروج میزبان اتاق را می‌بندد.'))reset()};
-$('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText(invite);toast('لینک کپی شد')}catch{$('inviteLink').select();toast('لینک را کپی کنید')}};
+$('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText(invite);toast('لینک کپی شد')}catch{$('inviteDetails').open=true;$('inviteLink').select();toast('لینک را کپی کنید')}};
 const canvas=$('board'),ctx=canvas.getContext('2d');
 function requestPaint(){if(!paintFrame)paintFrame=requestAnimationFrame(()=>{paintFrame=0;paint()})}
 function paint(){

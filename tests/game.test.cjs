@@ -75,3 +75,12 @@ test('private reconnect credentials never appear in player views',()=>{
  assert.ok(!JSON.stringify(G.view(s,'guest')).includes('private-credential'));
  assert.equal(s.players[1].auth,'private-credential');
 });
+
+test('classic mode only draws curated prompts at each level',()=>{
+ for(const level of ['easy','medium','hard']){
+  const pool=B.filter(w=>w.classic&&w.level===level);
+  assert.ok(pool.length>=30);
+  const picked=G.pick(B,level,'classic',[],()=>.5);
+  assert.equal(picked.classic,true);assert.equal(picked.level,level);
+ }
+});

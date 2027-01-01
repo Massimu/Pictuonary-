@@ -40,6 +40,15 @@ const seen=new Set(),words=all.filter(w=>{
  const key=w.word.normalize('NFKC').replace(/ي|ى/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c\u200d]+/g,' ').trim();
  if(!key||seen.has(key))return false;seen.add(key);return true;
 });
+// Mark classic prompts and add any that are not already in the larger bank.
+const classic=typeof module!=='undefined'&&module.exports?require('./classic.js'):root.PersianClassic;
+const byKey=new Map(words.map(w=>[w.word.normalize('NFKC').replace(/[\s\u200c\u200d]+/g,' ').trim(),w]));
+if(classic)for(const [level,text] of Object.entries(classic))for(const word of text.split('|')){
+ const key=word.normalize('NFKC').replace(/[\s\u200c\u200d]+/g,' ').trim();
+ let item=byKey.get(key);
+ if(!item){item={word,level,category:'کلاسیک'};words.push(item);byKey.set(key,item)}
+ item.classic=true;
+}
 const api={words,lists};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PersianWords=api;
 })(globalThis);

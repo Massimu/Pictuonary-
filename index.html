@@ -24,21 +24,39 @@
 <div class="room-head"><div><span class="eyebrow dark" id="phaseLabel"></span><h1 id="roundTitle">اتاق بازی</h1></div><div class="head-actions"><div class="timer" id="timer" aria-label="زمان باقی مانده">۶۰</div><button id="leave" class="quiet">خروج</button></div></div>
 <div id="reactionBox" class="reaction" role="status" hidden></div>
 <div id="connectionBanner" class="notice" role="status" hidden>ارتباط قطع شده؛ در حال اتصال دوباره…</div>
-<div id="inviteBox" class="invite" hidden><div><strong>دعوت بازیکنان</strong><small id="relayStatus" role="status">اتصال به سرویس بازی</small><small>لینک را خصوصی بفرستید. هر دارنده لینک می‌تواند درخواست پیوستن بدهد.</small></div><button id="copyInvite" class="primary">کپی لینک</button><input id="inviteLink" readonly dir="ltr" aria-label="لینک دعوت"></div>
-<div id="lobby" class="lobby-grid" hidden>
-<div class="panel"><span class="eyebrow dark">بازیکنان</span><h2>چیدمان تیم‌ها</h2><p class="muted" id="teamHint"></p><div id="teamChoices"></div><button id="autoTeams" class="quiet" hidden>تقسیم خودکار</button></div>
-<form id="configForm" class="panel"><span class="eyebrow dark">تنظیمات میزبان</span><h2>قوانین بازی</h2>
+<div id="inviteBox" class="invite" hidden><div><strong>دعوت بازیکنان</strong><small id="relayStatus" role="status">اتصال به سرویس بازی</small><small>لینک را خصوصی بفرستید. هر دارنده لینک می‌تواند درخواست پیوستن بدهد.</small></div><button id="copyInvite" class="primary">کپی لینک</button><details class="invite-details" id="inviteDetails"><summary>نمایش لینک دعوت</summary><input id="inviteLink" readonly dir="ltr" aria-label="لینک دعوت"></details></div>
+<div id="lobby" hidden>
+<div class="lobby-intro"><div><span class="eyebrow dark">آماده‌سازی بازی</span><h2>تیم‌ها و قوانین</h2><p class="muted">بازیکنان را دعوت کنید، تیم‌ها را بچینید و بازی را شروع کنید.</p></div></div>
+<div class="lobby-grid">
+<section class="panel team-panel">
+<div class="section-title"><div><span class="eyebrow dark">۱ · بازیکنان</span><h2>چیدمان تیم‌ها</h2></div><div class="stepper" id="teamStepper"><button id="fewerTeams" type="button" class="quiet" aria-label="کاهش تعداد تیم">−</button><strong id="teamTotal">۲ تیم</strong><button id="moreTeams" type="button" class="quiet" aria-label="افزایش تعداد تیم">+</button></div></div>
+<select id="teamCount" hidden aria-label="تعداد تیم"></select>
+<p class="muted" id="teamHint"></p><div id="teamChoices" class="team-cards"></div>
+<button id="autoTeams" type="button" class="quiet wide" hidden>↔ تقسیم متعادل خودکار</button>
+</section>
+<form id="configForm" class="panel settings-panel"><span class="eyebrow dark">۲ · تنظیمات</span><h2>قوانین بازی</h2>
+<div class="setting-block"><strong>نوع واژه</strong>
+<label>بانک واژه<select id="category"></select></label>
+<p class="muted">واژه‌های کلاسیک برای نقاشی سریع مناسب‌اند. برای تنوع، همه موضوع‌ها را انتخاب کنید.</p></div>
+<div class="setting-block"><strong>سطح دشواری</strong>
+<div class="setting-options" aria-label="سطح دشواری">
+<button type="button" data-setting="level" data-value="easy">آسان</button>
+<button type="button" data-setting="level" data-value="medium">متوسط</button>
+<button type="button" data-setting="level" data-value="hard">سخت</button>
+<button type="button" data-setting="level" data-value="mixed">ترکیبی</button></div>
+<select id="level" hidden aria-label="سطح واژه"><option value="mixed">ترکیبی</option><option value="easy">آسان</option><option value="medium">متوسط</option><option value="hard">سخت</option></select></div>
 <div class="fields">
-<label>تعداد تیم<select id="teamCount"></select></label>
 <label>تعداد دور<input id="roundCount" type="number" min="1" max="50" value="6" required></label>
 <label>زمان هر دور<select id="seconds"><option value="30">۳۰ ثانیه</option><option value="60" selected>۶۰ ثانیه</option><option value="90">۹۰ ثانیه</option><option value="120">۱۲۰ ثانیه</option><option value="180">۱۸۰ ثانیه</option></select></label>
-<label>سطح واژه<select id="level"><option value="mixed">ترکیبی</option><option value="easy">آسان</option><option value="medium">متوسط</option><option value="hard">سخت</option></select></label>
-<label>موضوع<select id="category"></select></label>
-<label>پاداش نقاش برای حدس تیم دیگر<select id="artistBonus"><option value="0">بدون پاداش</option><option value="100" selected>۱۰۰ امتیاز</option><option value="200">۲۰۰ امتیاز</option></select></label>
 </div>
-<details><summary>واژه‌های دلخواه</summary><label>هر واژه در یک خط<textarea id="custom" maxlength="5000" rows="3"></textarea></label><label>سطح<select id="customLevel"><option value="easy">آسان</option><option value="medium" selected>متوسط</option><option value="hard">سخت</option></select></label></details>
-<p class="muted">همه به‌جز نقاش می‌توانند حدس بزنند. اولین حدس درست هر تیم بر اساس زمان امتیاز می‌گیرد. دور با حدس همه تیم‌های واجد شرایط یا پایان زمان تمام می‌شود.</p>
-<button id="startGame" class="primary wide" type="submit">شروع بازی</button></form>
+<details id="customOptions"><summary>تنظیمات پیشرفته</summary>
+<label>پاداش نقاش<select id="artistBonus"><option value="0">بدون پاداش</option><option value="100" selected>۱۰۰ امتیاز</option><option value="200">۲۰۰ امتیاز</option></select></label>
+<label>واژه‌های دلخواه، هر واژه در یک خط<textarea id="custom" maxlength="5000" rows="3"></textarea></label>
+<label>سطح واژه‌های دلخواه<select id="customLevel"><option value="easy">آسان</option><option value="medium" selected>متوسط</option><option value="hard">سخت</option></select></label></details>
+<p class="muted">هر تیم با نخستین حدس درست امتیاز می‌گیرد. حدس سریع‌تر امتیاز بیشتری دارد.</p>
+</form>
+</div>
+<div id="lobbyStartBar" class="lobby-start"><span id="startHint" role="status"></span><button id="startGame" class="primary" type="submit" form="configForm">شروع بازی ←</button></div>
 </div>
 <div id="play" hidden>
 <div class="phase-steps" id="phaseSteps"><span data-step="reveal">۱ · آماده‌سازی</span><span data-step="drawing">۲ · نقاشی و حدس</span><span data-step="result">۳ · نتیجه</span></div>
@@ -74,5 +92,5 @@
 <button class="primary" type="submit">فعال‌سازی پشتیبان خودکار</button><button id="restoreGit" class="quiet" type="button">بازیابی اتاق</button></form>
 <p id="backupStatus" role="status"></p><button id="backupOff" class="quiet">قطع پشتیبان</button></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="./sound.js"></script><script src="./words-extra.js"></script><script src="./words.js"></script><script src="./game.js"></script><script src="./online.js"></script><script src="./backup.js"></script><script src="./picker.js"></script><script src="./app.js"></script>
+<script src="./sound.js"></script><script src="./words-extra.js"></script><script src="./classic.js"></script><script src="./words.js"></script><script src="./game.js"></script><script src="./online.js"></script><script src="./backup.js"></script><script src="./picker.js"></script><script src="./app.js"></script>
 </body></html>

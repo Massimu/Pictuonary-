@@ -9,7 +9,7 @@ A Persian online drawing and guessing game for a host and up to 15 guests. The h
 - Everyone except the artist sees the live board and can submit guesses. Each team scores once per round for its first correct guess. Other members can still guess while the round is open.
 - Points are calculated on the host using the remaining time. The formula is 100 plus 900 times the fraction of time remaining, rounded down. Faster guesses score more. If another team solves the word, the artist's team receives the configured bonus once.
 - A round ends when every eligible team has solved, time expires or the host ends it. The host can pause, skip and accept equivalent answers manually.
-- The host sets rounds, duration, level, category and optional custom words. There are 1,304 distinct built-in Persian prompts.
+- The host uses visual team cards and a team counter, then sets rounds, duration, level, category and optional custom words. Classic-style prompts are selected by default. There are 1,344 distinct built-in Persian prompts, including 269 curated classic-style prompts.
 - Correct guesses and final winners receive a random playful Persian message and a chime. Speech uses an available Persian browser voice; the browser may use a speech service. If no Persian voice is available, the text and chime still appear. Sound can be muted per device.
 
 ## Connectivity
