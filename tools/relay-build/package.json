@@ -1,0 +1,17 @@
+{
+  "name": "pict-relay-build",
+  "version": "1.0.0",
+  "description": "Build the browser signing bundle",
+  "scripts": {
+    "build": "esbuild relay-entry.mjs --bundle --platform=browser --format=iife --minify --legal-comments=inline --outfile=../../nostr-crypto.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@noble/curves": "^1.9.7",
+    "esbuild": "^0.25.12"
+  },
+  "private": true
+}

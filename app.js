@@ -490,7 +490,8 @@ function render(){
  renderReplay(v);
  const lobby=v.phase==='lobby';$('timer').hidden=lobby;$('lobby').hidden=!lobby;$('play').hidden=lobby;
  $('inviteBox').hidden=mode!=='host';$('inviteLink').value=invite;
- $('connectionBanner').hidden=mode!=='guest'||guestOnline;
+ $('connectionBanner').hidden=mode==='host'?!!room?.mqtt?.ready:guestOnline;
+ $('connectionBanner').textContent=mode==='host'?'اتاق ساخته شد. در حال اتصال به سرویس بازی؛ پس از اتصال دوستان می‌توانند وارد شوند.':'ارتباط قطع شده؛ در حال اتصال دوباره…';
  $('phaseLabel').textContent=({lobby:'اتاق بازی',reveal:'آماده‌سازی',drawing:'نقاشی و حدس',paused:'توقف',result:'نتیجه دور',finished:'پایان بازی'})[v.phase];
  $('roundTitle').textContent=lobby?'آماده‌سازی اتاق':v.phase==='finished'?'نتیجه نهایی':'دور '+fa(v.round)+' از '+fa(v.settings.rounds);
  if(lobby){renderLobby(v);return}
@@ -560,6 +561,7 @@ function updateLiveStatus(){
  if(!v||!mode){bar.hidden=true;return}
  bar.hidden=false;
  const connected=!!room?.mqtt?.ready&&(mode==='host'||(guestOnline&&Date.now()-(room.lastHost||0)<45000));
+ if(mode==='host')$('connectionBanner').hidden=connected;
  const pending=mode==='guest'?actionOutbox.size+(syncTarget?1:0):0;
  bar.dataset.state=!connected?'offline':pending?'syncing':'live';
  $('liveState').textContent=!connected?'در حال اتصال مجدد':pending?'در حال همگام‌سازی':'زنده و همگام';

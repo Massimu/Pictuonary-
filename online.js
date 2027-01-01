@@ -2,6 +2,7 @@
    and topic metadata only. No WebRTC or cross-site HTTP publishing is needed. */
 (function(root){
 'use strict';
+const Transport=typeof module!=='undefined'&&module.exports?require('./nostr-relay.js'):root.PictNostr;
 const enc=new TextEncoder(),dec=new TextDecoder();
 function b64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)}
 function unb64(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))}
@@ -38,7 +39,7 @@ const BROKERS={
  emqx:'wss://broker.emqx.io:8084/mqtt',
  connect:'wss://broker.connectmq.com:8084/mqtt'
 };
-const brokerIds=Object.keys(BROKERS);
+const brokerIds=[...Object.keys(BROKERS),...Transport.ids];
 // MQTT 3.1.1 framing, QoS 0 subscriptions and publications.
 const joinBytes=(...parts)=>{const a=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let i=0;for(const p of parts){a.set(p,i);i+=p.length}return a};
 const utf=s=>{const b=enc.encode(s);if(b.length>65535)throw Error('متن پیام بیش از حد طولانی است');return joinBytes(Uint8Array.of(b.length>>8,b.length&255),b)};
@@ -118,26 +119,37 @@ class RelayGroup{
  constructor(clients,onReady,onLost,fanout){this.clients=clients;this.onReady=onReady;this.onLost=onLost;this.fanout=fanout;this.started=false;this.online=false;this.closed=false}
  get ready(){return this.clients.some(c=>c.ready)}
  isReady(id){return this.clients.some(c=>c.brokerId===id&&c.ready)}
- async connect(){
+ async connect({keepTrying=false}={}){
   const attempts=this.clients.map(c=>{
    c.onReady=()=>{if(this.started&&!this.online){this.online=true;this.onReady()}};
    c.onLost=()=>{if(this.started&&this.online&&!this.ready){this.online=false;this.onLost()}};
    c.autoReconnect=true;
    return c.connect().catch(e=>{if(!this.closed)c.schedule();throw e});
   });
-  try{await Promise.any(attempts);this.online=true;this.started=true}
-  catch{this.close();throw Error('هیچ مسیر اتصال در دسترس نیست؛ اینترنت یا شبکه دیگری را امتحان کنید.')}
+  let timer;
+  try{
+   const first=Promise.any(attempts);
+   const result=keepTrying?await Promise.race([first.then(()=>true),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),2500)})]):await first.then(()=>true);
+   clearTimeout(timer);this.started=true;this.online=this.ready;
+   return result||this.ready;
+  }catch{
+   clearTimeout(timer);
+   if(keepTrying){this.started=true;this.online=false;return false}
+   this.close();throw Error('هیچ مسیر اتصال در دسترس نیست؛ اینترنت یا شبکه دیگری را امتحان کنید.')
+  }
  }
- publish(topic,payload){
+ publish(topic,payload,discovery=false){
   if(!this.fanout){
    const c=this.clients.find(c=>c.ready&&c.brokerId===this.preferred)||this.clients.find(c=>c.ready);
    return c?c.publish(topic,payload):false;
   }
-  let sent=false;for(const c of this.clients)if(c.ready)sent=c.publish(topic,payload)||sent;return sent;
+  let sent=false;
+  for(const c of this.clients)if(c.ready&&(c.kind!=='nostr'||discovery||this.nostrActive))sent=c.publish(topic,payload)||sent;
+  return sent;
  }
  publishTo(id,topic,payload){
   const c=this.clients.find(c=>c.brokerId===id&&c.ready);
-  return c?c.publish(topic,payload):this.publish(topic,payload);
+  return c?c.publish(topic,payload):this.publish(topic,payload,true);
  }
  close(){this.closed=true;for(const c of this.clients)c.close()}
 }
@@ -164,13 +176,14 @@ class Room{
  async connect(){
   await this.init();
   const topics=this.host?[this.base+'/up']:[this.base+'/down/'+this.id,this.base+'/broadcast'];
-  const make=id=>new Mqtt(topics,(t,p)=>{this.incoming=this.incoming.then(()=>this.receive(t,p,id)).catch(()=>{})},
+  const make=id=>new (Transport.ids.includes(id)?Transport.NostrRelay:Mqtt)(topics,(t,p)=>{this.incoming=this.incoming.then(()=>this.receive(t,p,id)).catch(()=>{})},
    ()=>{},()=>{},t=>this.onStatus?.(t),id);
   this.onStatus?.('در حال پیدا کردن مسیر اتصال…');
   // Subscribe on every reachable broker. Guests publish on one route, preferring
   // a route on which they have received a verified host heartbeat.
-  const group=new RelayGroup(brokerIds.map(make),()=>this.ready(),()=>this.lost(),this.host);
-  this.mqtt=group;await group.connect();this.ready();
+  const group=new RelayGroup((this.brokerId?[this.brokerId].flat():brokerIds).map(make),()=>this.ready(),()=>this.lost(),this.host);
+  this.mqtt=group;const connected=await group.connect({keepTrying:this.host});
+  if(connected!==false)this.ready();else this.onStatus?.('اتاق ساخته شد؛ اتصال در پس‌زمینه در حال تلاش است');
   this.timer=setInterval(()=>this.heartbeat(),4000);
   this.wake=()=>{if(!this.closed){this.heartbeat();if(!this.host&&this.joinData)this.hello(true)}};
   globalThis.addEventListener?.('online',this.wake);
@@ -205,8 +218,9 @@ class Room{
    this.emit(this.base+'/down/'+id,{kind:'data',box},peer.route);
   });return true;
  }
- emit(topic,obj,route){
-  const publish=payload=>route?this.mqtt.publishTo(route,topic,payload):this.mqtt.publish(topic,payload);
+ emit(topic,obj,route,discovery=false){
+  if(this.host)this.mqtt.nostrActive=[...this.peers.values()].some(p=>Transport.ids.includes(p.route));
+  const publish=payload=>route?this.mqtt.publishTo(route,topic,payload):this.mqtt.publish(topic,payload,discovery);
   const raw=JSON.stringify(obj);
   if(raw.length<11000)return publish(raw);
   const id=token(12),n=Math.ceil(raw.length/10000);if(n>200)return false;
@@ -242,7 +256,7 @@ class Room{
   enqueue(async()=>{
    const box=await seal(this.group,{at:Date.now(),epoch:this.epoch,seq:++this.broadcastSeq,data});
    const sig=url64(await crypto.subtle.sign(signAlg,this.signKey,enc.encode(box)));
-   this.emit(this.base+'/broadcast',{kind:'broadcast',box,sig});
+   this.emit(this.base+'/broadcast',{kind:'broadcast',box,sig},undefined,data?.type==='pulse');
   });return true;
  }
  async receive(topic,raw,brokerId){

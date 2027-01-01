@@ -29,3 +29,10 @@ test('all blocked routes fail clearly',async()=>{
  const g=new RelayGroup(clients,()=>{},()=>{},true);
  await assert.rejects(g.connect());assert.ok(clients.every(c=>c.closed));
 });
+test('host keeps room open and recovers when all routes initially fail',async()=>{
+ const clients=[new Client('a',false),new Client('b',false)];
+ let ready=0;const g=new RelayGroup(clients,()=>ready++,()=>{},true);
+ assert.equal(await g.connect({keepTrying:true}),false);
+ assert.ok(clients.every(c=>c.scheduled&&!c.closed));
+ clients[0].restore();assert.equal(g.ready,true);assert.equal(ready,1);g.close();
+});

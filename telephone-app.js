@@ -381,6 +381,7 @@ function updateClock(){
  const v=current();if(!v||!mode)return;
  const connected=mode==='host'?!!room?.mqtt?.ready:online&&!!room?.mqtt?.ready&&Date.now()-(room.lastHost||0)<45000;
  $('connection').textContent=connected?'زنده و همگام':'در حال اتصال مجدد';
+ $('hostOffline').hidden=mode!=='host'||connected;
  $('connection').closest('.live-bar').dataset.state=connected?'live':'offline';
  const h=room?.health?.();$('linkHealth').textContent=h?(mode==='host'?fa(h.routes)+' مسیر فعال':h.rtt!=null?fa(h.rtt)+' ms · '+fa(h.routes)+' مسیر':fa(h.routes)+' مسیر فعال'):'';
  const play=v.phase==='play';$('clock').hidden=!play;$('timeBar').hidden=!play;
