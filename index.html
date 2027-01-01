@@ -48,8 +48,8 @@
 <section id="roomArea" hidden>
 <div class="room-head"><div><span class="eyebrow dark" id="phaseLabel"></span><h1 id="roundTitle">اتاق بازی</h1></div><div class="head-actions"><div class="timer" id="timer" aria-label="زمان باقی مانده">۶۰</div><button id="leave" class="quiet">خروج</button></div></div>
 <div id="liveBar" class="live-bar" hidden>
- <span class="live-indicator"><i></i><strong id="liveState">زنده و همگام</strong></span>
- <span id="livePlayers"></span><span id="liveRound"></span><span id="linkHealth"></span><button id="syncRoom" class="quiet" type="button">همگام‌سازی</button>
+ <span class="live-indicator"><i></i><strong id="liveState" role="status" aria-live="polite">زنده و همگام</strong></span>
+ <span id="livePlayers"></span><span id="liveRound"></span><span id="linkHealth"></span><button id="syncRoom" class="quiet" type="button">همگام‌سازی</button><small id="connectionHelp" class="connection-help" hidden>در اتاق بمانید. اتصال خودکار دوباره برقرار می‌شود.</small>
 </div>
 <div id="roundMeter" class="round-meter" hidden aria-hidden="true"><span></span></div>
 <div id="reactionBox" class="reaction" role="status" hidden></div>

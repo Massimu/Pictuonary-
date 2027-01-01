@@ -32,6 +32,8 @@ async function exchange(privateKey,publicBytes){
  const pub=await crypto.subtle.importKey('raw',unb64(publicBytes),ecdh,false,[]);
  return crypto.subtle.deriveKey({name:'ECDH',public:pub},privateKey,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
+// Mobile browsers may suspend sockets briefly. Keep seats through a network handover.
+const STABILITY={lossGrace:20000,peerTimeout:120000,hostTimeout:90000,pulseInterval:8000,routeStale:24000};
 // Independent public test brokers provide redundant routes for the same room.
 const BROKERS={
  eclipse:'wss://mqtt.eclipseprojects.io:443/mqtt',
@@ -182,23 +184,30 @@ class Room{
   // Subscribe on every reachable broker. Guests publish on one route, preferring
   // a route on which they have received a verified host heartbeat.
   const group=new RelayGroup((this.brokerId?[this.brokerId].flat():brokerIds).map(make),()=>this.ready(),()=>this.lost(),this.host);
-  this.mqtt=group;const connected=await group.connect({keepTrying:this.host});
-  if(connected!==false)this.ready();else this.onStatus?.('اتاق ساخته شد؛ اتصال در پس‌زمینه در حال تلاش است');
+  this.mqtt=group;const connected=await group.connect({keepTrying:true});
+  if(connected!==false)this.ready();else this.onStatus?.('در حال تلاش دوباره برای اتصال…');
   this.timer=setInterval(()=>this.heartbeat(),4000);
   this.wake=()=>{if(!this.closed){this.heartbeat();if(!this.host&&this.joinData)this.hello(true)}};
   globalThis.addEventListener?.('online',this.wake);
   globalThis.document?.addEventListener('visibilitychange',this.wake);
  }
  ready(){
+  clearTimeout(this.lossTimer);this.lossTimer=null;
   if(this.wasReady)this.metrics.reconnects++;this.wasReady=true;
   this.onStatus?.('سرویس اتصال بازی آماده است');this.onConnection?.(true);
   if(this.host){this.epoch=token(12);this.broadcastSeq=0;this.broadcast({type:'pulse'})}
   else this.onJoin?.('host');
  }
  lost(){
-  this.onStatus?.('ارتباط قطع شد؛ اتصال دوباره در حال انجام است');this.onConnection?.(false);
-  if(this.host){for(const id of this.peers.keys())this.onPeerClose?.(id);this.peers.clear()}
-  else {this.joined=false;this.onPeerClose?.('host')}
+  this.onStatus?.('ارتباط موقتاً قطع شد؛ اتصال دوباره در حال انجام است');
+  // A short network handover should never pause a round or remove a seat.
+  clearTimeout(this.lossTimer);
+  this.lossTimer=setTimeout(()=>{
+   if(this.closed||this.mqtt?.ready)return;
+   this.onConnection?.(false);
+   if(!this.host){this.joined=false;this.onPeerClose?.('host')}
+   // Retain authenticated peers so reconnects can recover their existing seats.
+  },STABILITY.lossGrace);
  }
  queue(fn,always=false){
   this.outgoing=this.outgoing.then(()=>{if(always||(!this.closed&&this.mqtt?.ready))return fn()}).catch(()=>this.onStatus?.('ارسال پیام بازی ناموفق بود'));
@@ -323,7 +332,7 @@ class Room{
    // or its socket closes, so a mobile network change does not strand a player.
    const now=Date.now(),preferred=this.mqtt.preferred;
    this.routeSeen.set(brokerId,now);
-   if(!preferred||!this.mqtt.isReady(preferred)||now-(this.routeSeen.get(preferred)||0)>12000){
+   if(!preferred||!this.mqtt.isReady(preferred)||now-(this.routeSeen.get(preferred)||0)>STABILITY.routeStale){
     this.mqtt.preferred=brokerId;
     if(preferred&&preferred!==brokerId){
      this.metrics.switches++;if(this.joined)this.hello(true);
@@ -340,10 +349,10 @@ class Room{
   if(!this.mqtt?.ready)return;
   const now=Date.now();
   if(this.host){
-   this.broadcast({type:'pulse'});
-   for(const [id,p] of this.peers)if(now-p.last>45000){this.peers.delete(id);this.onPeerClose?.(id)}
+   if(!this.lastPulse||now-this.lastPulse>=STABILITY.pulseInterval){this.lastPulse=now;this.broadcast({type:'pulse'})}
+   for(const [id,p] of this.peers)if(now-p.last>STABILITY.peerTimeout){this.peers.delete(id);this.onPeerClose?.(id)}
   }else{
-   if(this.joined&&now-(this.lastHost||0)>45000){this.joined=false;this.onPeerClose?.('host')}
+   if(this.joined&&now-(this.lastHost||0)>STABILITY.hostTimeout){this.joined=false;this.onPeerClose?.('host')}
    if(this.joined){
     if(!this.lastPing||now-this.lastPing>=12000){this.lastPing=now;this.send('host',{type:'__ping',sent:now})}
     // Reannounce periodically so a host that expired this peer can recover it.
@@ -351,11 +360,20 @@ class Room{
    }else this.hello();
   }
  }
+ reconnect(){
+  if(this.closed||!this.mqtt)return;
+  for(const c of this.mqtt.clients){
+   // Never open a second socket while an existing connection is still starting.
+   if(c.ready||c.ws?.readyState===0||c.ws?.readyState===1)continue;
+   c.delay=1000;c.schedule();
+  }
+  this.wake?.();
+ }
  health(){return {...this.metrics,routes:this.mqtt?.clients.filter(c=>c.ready).length||0,preferred:this.mqtt?.preferred||null}}
- close(){this.closed=true;clearInterval(this.timer);this.mqtt?.close();this.peers.clear();
+ close(){this.closed=true;clearTimeout(this.lossTimer);clearInterval(this.timer);this.mqtt?.close();this.peers.clear();
   if(this.wake){globalThis.removeEventListener?.('online',this.wake);globalThis.document?.removeEventListener('visibilitychange',this.wake)}
  }
 }
-const api={b64,unb64,token,random,seal,unseal,derive,roomKey,createIdentity,Room,Mqtt,RelayGroup,brokerIds};
+const api={b64,unb64,token,random,seal,unseal,derive,roomKey,createIdentity,Room,Mqtt,RelayGroup,brokerIds,STABILITY};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Online=api;
 })(globalThis);

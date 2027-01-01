@@ -212,3 +212,7 @@ body{background-color:#f0eff8;background-image:radial-gradient(#9d8bc523 1px,tra
  .mode-card{padding:9px;gap:6px}.mode-icon{width:30px;height:30px;font-size:1.15rem}
 }
 @media(prefers-reduced-motion:reduce){.mode-card{transition:none}.mode-card:hover{transform:none}}
+
+/* Keep recovery guidance visible without covering the drawing or chat. */
+.connection-help{flex-basis:100%;padding:5px 9px;border-radius:8px;background:#fff2dc;color:#70420a;line-height:1.6}
+.connection-help[hidden]{display:none}

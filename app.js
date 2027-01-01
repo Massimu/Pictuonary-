@@ -78,6 +78,7 @@ async function openHost(id,key,identity){
  authenticated.clear();
  room.onConnection=connected=>{
   if(!connected&&state?.phase==='drawing'){Game.pause(state);state.autoPaused=true;changed()}
+  else if(connected&&state?.phase==='paused'&&state.autoPaused&&state.players.find(p=>p.id===state.drawer)?.connected){state.autoPaused=false;Game.pause(state);changed()}
  };
  room.onPeerClose=id=>{
   authenticated.delete(id);const p=state?.players.find(x=>x.id===id);if(!p)return;
@@ -110,7 +111,7 @@ async function recoverHost(){
  mode='host';self='host';state=saved.snapshot.state;custom=saved.snapshot.custom||[];
  state.players.forEach(p=>p.connected=p.id==='host');
  for(const [id,s] of saved.snapshot.streams||[])actionStreams.set(id,{...s,buffer:new Map()});
- if(state.phase==='drawing')Game.pause(state,saved.snapshot.savedAt);
+ if(state.phase==='drawing'){Game.pause(state,saved.snapshot.savedAt);state.autoPaused=true;}
  try{await openHost(saved.id,saved.key,saved.identity);changed();toast('اتاق بازیابی شد؛ منتظر اتصال بازیکنان بمانید.')}
  catch(err){toast(err.message);reset()}
 }
@@ -118,14 +119,20 @@ async function joinRoom(name,resume=false){
  $('joinButton').disabled=true;connectionStatus('joinStatus','در حال اتصال به اتاق…');
  mode='guest';actionSession=Online.token(12);actionSeq=0;actionAck=0;actionOutbox.clear();const id=params.get('room'),key=params.get('key'),sessionKey='pict-guest:'+id;
  const saved=readSession(sessionKey);
+ const savedActions=readSession(sessionKey+':actions');
+ if(savedActions&&/^[\w-]{16}$/.test(savedActions.session||'')&&Number.isSafeInteger(savedActions.seq)&&savedActions.seq>=0&&Array.isArray(savedActions.pending)){
+  actionSession=savedActions.session;actionSeq=savedActions.seq;actionAck=Number.isSafeInteger(savedActions.ack)?savedActions.ack:0;
+  for(const [n,packet] of savedActions.pending.slice(0,256))if(Number.isSafeInteger(n)&&n>actionAck&&n<=actionSeq&&packet?.session===actionSession)
+   actionOutbox.set(n,{packet,sent:0});
+ }
  let device=null;try{device=JSON.parse(localStorage.getItem('pict-room-device'))}catch{}
  if(!device?.id||!device.auth)device={id:Online.token(18),auth:Online.token(24)};
  try{localStorage.setItem('pict-room-device',JSON.stringify(device))}catch{}
  self=saved?.id||device.id;const auth=saved?.auth||device.auth;
  writeSession(sessionKey,{id:self,auth,name});
  try{
-  room=new Online.Room({room:id,secret:key,id:self,host:false,publicKeys:{pub:params.get('pub'),verify:params.get('verify')},onData:receiveGuest,onStatus:toast,onJoin:()=>{
-   guestOnline=false;$('connectionBanner').hidden=false;room.send('host',{type:'join',name,auth,session:actionSession,base:actionAck});
+  room=new Online.Room({room:id,secret:key,id:self,host:false,publicKeys:{pub:params.get('pub'),verify:params.get('verify')},onData:receiveGuest,onStatus:()=>{},onJoin:()=>{
+   $('connectionBanner').hidden=guestOnline;room.send('host',{type:'join',name,auth,session:actionSession,base:actionAck});
   }});
   let resumeCount=0;
   room.resumeState=()=>++resumeCount%4===0?{}:({boardRev:view?.boardRev,round:view?.round});
@@ -252,10 +259,16 @@ function receiveGuest(id,msg){
  else if(msg.type==='reaction')reaction(msg.kind,msg.detail||'');
  else if(msg.type==='error'){guestOnline=false;toast(msg.text);room?.close();$('connectionBanner').hidden=false}
 }
+function saveActions(){
+ if(mode!=='guest')return;
+ const key='pict-guest:'+params.get('room')+':actions';
+ writeSession(key,{session:actionSession,seq:actionSeq,ack:actionAck,pending:[...actionOutbox].map(([n,x])=>[n,x.packet])});
+}
 function acceptAck(session,n){
  if(session!==actionSession||!Number.isSafeInteger(n)||n>actionSeq)return;
  actionAck=Math.max(actionAck,n);
  for(const k of actionOutbox.keys())if(k<=n)actionOutbox.delete(k);
+ saveActions();
 }
 function requestSync(target=0){
  syncTarget=Math.max(syncTarget,target);
@@ -265,7 +278,7 @@ function requestSync(target=0){
 function sendReliable(body){
  if(!guestOnline||!room||actionOutbox.size>=256)return null;
  const n=++actionSeq,packet={type:'action',session:actionSession,n,round:view?.round,body};
- actionOutbox.set(n,{packet,sent:Date.now()});
+ actionOutbox.set(n,{packet,sent:Date.now()});saveActions();
  room.send('host',packet);return n;
 }
 function retryActions(){
@@ -553,6 +566,8 @@ function render(){
 }
 // Show the same room state and connection health without exposing private words.
 $('syncRoom').onclick=()=>{
+ if(!room?.mqtt?.ready||(mode==='guest'&&!guestOnline)){room?.reconnect?.();toast('در حال تلاش دوباره برای اتصال…');return}
+
  if(mode==='host'){broadcast();toast('وضعیت اتاق دوباره ارسال شد.')}
  else if(mode==='guest'){room?.send('host',{type:'sync'});toast('درخواست همگام‌سازی ارسال شد.')}
 };
@@ -560,11 +575,13 @@ function updateLiveStatus(){
  const bar=$('liveBar'),v=current();
  if(!v||!mode){bar.hidden=true;return}
  bar.hidden=false;
- const connected=!!room?.mqtt?.ready&&(mode==='host'||(guestOnline&&Date.now()-(room.lastHost||0)<45000));
+ const connected=!!room?.mqtt?.ready&&(mode==='host'||(guestOnline&&Date.now()-(room.lastHost||0)<Online.STABILITY.hostTimeout));
  if(mode==='host')$('connectionBanner').hidden=connected;
+ $('connectionHelp').hidden=connected;
  const pending=mode==='guest'?actionOutbox.size+(syncTarget?1:0):0;
  bar.dataset.state=!connected?'offline':pending?'syncing':'live';
- $('liveState').textContent=!connected?'در حال اتصال مجدد':pending?'در حال همگام‌سازی':'زنده و همگام';
+ $('liveState').textContent=!connected?'در حال بازیابی ارتباط':pending?'در حال همگام‌سازی':'زنده و همگام';
+ $('syncRoom').textContent=connected?'همگام‌سازی':'تلاش دوباره';
  $('livePlayers').textContent=fa(v.players.filter(p=>p.connected).length)+' بازیکن آنلاین';
  const h=room?.health?.();
  $('linkHealth').textContent=h?(mode==='host'?fa(h.routes)+' مسیر فعال':h.rtt!=null?fa(h.rtt)+' ms · '+fa(h.routes)+' مسیر':fa(h.routes)+' مسیر فعال'):'';
@@ -601,7 +618,7 @@ function flushGuessDraft(v=current()){
 }
 $('guess').oninput=()=>{guessDirty=true};
 $('guessForm').onsubmit=e=>{e.preventDefault();const text=$('guess').value.trim();if(text){command('guess',{text});$('guess').value='';guessDirty=false;try{sessionStorage.removeItem(guessStorageKey(current().round))}catch{}}};
-$('leave').onclick=()=>{if(confirm('از اتاق خارج شوید؟ خروج میزبان اتاق را می‌بندد.'))reset()};
+$('leave').onclick=()=>{if(confirm('از اتاق خارج شوید؟ خروج میزبان اتاق را می‌بندد.')){if(mode==='guest')removeSession('pict-guest:'+params.get('room')+':actions');reset()}};
 $('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText(invite);toast('لینک کپی شد')}catch{$('inviteDetails').open=true;$('inviteLink').select();toast('لینک را کپی کنید')}};
 const canvas=$('board'),ctx=canvas.getContext('2d'),preview=$('preview'),previewCtx=preview.getContext('2d');
 function requestPaint(){if(!paintFrame)paintFrame=requestAnimationFrame(()=>{paintFrame=0;paint()})}

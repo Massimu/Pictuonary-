@@ -32,7 +32,7 @@
 <section id="room" hidden>
 <div class="room-head"><div><span id="phase" class="eyebrow dark">اتاق</span><h1 id="title">تلفن نقاشی</h1></div><div class="head-actions"><div id="clock" class="timer" hidden></div><button id="leave" class="quiet">خروج</button></div></div>
 <div id="hostOffline" class="notice" role="status" hidden>اتاق ساخته شد. در حال اتصال به سرویس بازی؛ پس از اتصال دوستان می‌توانند وارد شوند.</div>
-<div class="live-bar"><span class="live-indicator"><i></i><strong id="connection">در حال اتصال</strong></span><span id="presence"></span><span id="progressText"></span><span id="linkHealth"></span><button id="syncRoom" class="quiet" type="button">همگام‌سازی</button></div>
+<div class="live-bar"><span class="live-indicator"><i></i><strong id="connection" role="status" aria-live="polite">در حال اتصال</strong></span><span id="presence"></span><span id="progressText"></span><span id="linkHealth"></span><button id="syncRoom" class="quiet" type="button">همگام‌سازی</button><small id="connectionHelp" class="connection-help" hidden>در اتاق بمانید. اتصال خودکار دوباره برقرار می‌شود.</small></div>
 <div id="timeBar" class="round-meter" hidden><span></span></div>
 <div id="invite" class="invite" hidden><div><strong>دعوت دوستان</strong><small>لینک را خصوصی بفرستید.</small></div><button id="copy" class="primary">کپی لینک</button><details class="invite-details"><summary>نمایش لینک</summary><input id="link" dir="ltr" readonly></details></div>
 <section id="lobby" class="phone-lobby" hidden>

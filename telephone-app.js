@@ -54,6 +54,7 @@ async function hostConnect(saved){
  room=new Online.Room({room:saved.id,secret:saved.key,id:'host',host:true,identity:saved.identity,onData:hostReceive,onStatus:t=>{$('connection').textContent=t}});
  room.onConnection=connected=>{
   if(!connected&&model?.phase==='play'&&!model.paused){flushDraft(true);Telephone.pause(model);model.autoPaused=true;publish()}
+  else if(connected&&model?.phase==='play'&&model.paused&&model.autoPaused&&model.order.every(x=>model.players.find(p=>p.id===x)?.connected)){model.autoPaused=false;Telephone.pause(model);publish()}
  };
  room.onPeerClose=id=>{
   authPeers.delete(id);const p=model?.players.find(x=>x.id===id);
@@ -113,7 +114,7 @@ async function recover(){
  const saved=read(HOST);if(!saved?.model||saved.model.schema!==1||invited)return;
  try{
   mode='host';self='host';model=saved.model;model.players.forEach(p=>p.connected=p.id==='host');
-  if(model.phase==='play'&&!model.paused)Telephone.pause(model,saved.savedAt||Date.now());
+  if(model.phase==='play'&&!model.paused){Telephone.pause(model,saved.savedAt||Date.now());model.autoPaused=true}
   await hostConnect(saved);openRoom();publish();toast('اتاق بازیابی شد.');
  }catch(err){room?.close();room=null;mode=null;model=null;status('hostStatus',err.message,true)}
 }
@@ -125,9 +126,10 @@ $('joinForm').onsubmit=async e=>{
   let device=read(DEVICE,localStorage);if(!device?.id||!device.auth){device={id:Online.token(18),auth:Online.token(24)};write(DEVICE,device,localStorage)}
   self=saved?.id||device.id;const auth=saved?.auth||device.auth;
   write('telephone-guest:'+id,{id:self,auth,name});mode='guest';
+  pending=read('telephone-pending:'+id);
   room=new Online.Room({room:id,secret:key,id:self,host:false,publicKeys:{pub:params.get('pub'),verify:params.get('verify')},
    onData:guestReceive,onStatus:t=>{$('connection').textContent=t},onJoin:()=>{
-    online=false;room.send('host',{type:'join',name,auth}); 
+    room.send('host',{type:'join',name,auth}); 
    }});
   room.onPeerClose=()=>{online=false;render()};
   await room.connect();openRoom();status('joinStatus','');
@@ -140,7 +142,9 @@ function guestReceive(_,msg){
   online=true;draftDirty=true;clockOffset=Number.isFinite(msg.now)?msg.now-Date.now():0;
   if(!view||view.phase!==msg.value.phase||view.step!==msg.value.step)pending=null;
   view=msg.value;
-  if(view.submitted)pending=null;
+  if(view.submitted||pending&&(view.run!==pending.run||view.step!==pending.step||view.phase!=='play')){
+   pending=null;remove('telephone-pending:'+params.get('room'));
+  }
   render();
  }else if(msg.type==='album'){
   if(msg.index===exportIndex){exportIndex=-1;downloadAlbum([msg.chain],msg.index)}
@@ -155,7 +159,7 @@ function leave(keep=false){
  if(invited&&!keep){location.href='./telephone.html';return}
  $('room').hidden=true;$('landing').hidden=false;
 }
-$('leave').onclick=()=>{if(confirm('از اتاق خارج شوید؟ خروج میزبان اتاق را می‌بندد.'))leave()};
+$('leave').onclick=()=>{if(confirm('از اتاق خارج شوید؟ خروج میزبان اتاق را می‌بندد.')){if(mode==='guest')remove('telephone-pending:'+params.get('room'));leave()}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(invite);toast('لینک کپی شد')}catch{$('link').closest('details').open=true;$('link').select()}};
 function changeSettings(){
  if(mode==='host'&&model.phase==='lobby'&&Telephone.configure(model,$('duration').value,$('steps').value))publish();
@@ -268,7 +272,8 @@ function submit(){
   if(Telephone.submit(model,self,v.step,payload)){GameSound.play('correct');publish()}return;
  }
  if(!online){toast('ارتباط قطع است؛ پاسخ شما در صفحه باقی می‌ماند.');return}
- pending={type:'submit',run:v.run,step:v.step,payload};sendPending();render();
+ pending={type:'submit',run:v.run,step:v.step,payload};
+ write('telephone-pending:'+params.get('room'),pending);sendPending();render();
 }
 function sendPending(){
  if(mode==='guest'&&online&&pending&&room?.send('host',pending))lastSent=Date.now();
@@ -374,14 +379,18 @@ function render(){
  updateClock();
 }
 $('syncRoom').onclick=()=>{
+ if(!room?.mqtt?.ready||(mode==='guest'&&!online)){room?.reconnect?.();toast('در حال تلاش دوباره برای اتصال…');return}
+
  if(mode==='host'){publish();toast('وضعیت اتاق دوباره ارسال شد.')}
  else if(mode==='guest'){room?.send('host',{type:'sync'});toast('درخواست همگام‌سازی ارسال شد.')}
 };
 function updateClock(){
  const v=current();if(!v||!mode)return;
- const connected=mode==='host'?!!room?.mqtt?.ready:online&&!!room?.mqtt?.ready&&Date.now()-(room.lastHost||0)<45000;
- $('connection').textContent=connected?'زنده و همگام':'در حال اتصال مجدد';
+ const connected=mode==='host'?!!room?.mqtt?.ready:online&&!!room?.mqtt?.ready&&Date.now()-(room.lastHost||0)<Online.STABILITY.hostTimeout;
+ $('connection').textContent=connected?'زنده و همگام':'در حال بازیابی ارتباط';
+ $('syncRoom').textContent=connected?'همگام‌سازی':'تلاش دوباره';
  $('hostOffline').hidden=mode!=='host'||connected;
+ $('connectionHelp').hidden=connected;
  $('connection').closest('.live-bar').dataset.state=connected?'live':'offline';
  const h=room?.health?.();$('linkHealth').textContent=h?(mode==='host'?fa(h.routes)+' مسیر فعال':h.rtt!=null?fa(h.rtt)+' ms · '+fa(h.routes)+' مسیر':fa(h.routes)+' مسیر فعال'):'';
  const play=v.phase==='play';$('clock').hidden=!play;$('timeBar').hidden=!play;

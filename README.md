@@ -44,6 +44,12 @@ A player identity is stored in browser storage for reconnection. Clearing that s
 
 The homepage also includes a standalone word picker for in-person games. Select a difficulty and draw a random word. Words do not repeat within that difficulty until its pool is exhausted.
 
+## Connection recovery on phones
+
+Brief total connection loss has a 20-second grace period before the host is asked to pause. Seats are retained for 120 seconds without a heartbeat. A resumed connection reuses the same seat and synchronizes the current state. The host can resume an automatically paused round once the required players reconnect. Refreshing the host restores the tab's checkpoint and pauses an active round until the required connections return.
+
+Guests stay in the room while connection routes retry. The connection control switches to a retry action when offline. Standard-game unacknowledged actions and telephone submissions are kept in the current tab's session storage across refreshes. Drafts that never reached the host may still miss the deadline. Closing the tab or clearing browser storage can remove recovery data. Mobile operating systems can suspend background tabs, so keep the host page in the foreground.
+
 ## Optional encrypted backup
 
 The host can enable encrypted snapshots in a separate private GitHub repository using a fine-grained token with Contents read/write and a password of at least 12 characters. Credentials remain in page memory. Backups use AES-GCM and PBKDF2. Restore creates a new room invitation. Players must use the same browser identity to reclaim their previous seats. This is optional and is not required for live play. GitHub API and account limits apply.

@@ -54,7 +54,7 @@ class NostrRelay{
    ws.onerror=()=>{fail(Error('مسیر جایگزین در دسترس نیست'));try{ws.close()}catch{}};
    ws.onclose=()=>{
     if(ws!==this.ws)return;
-    clearTimeout(timeout);clearTimeout(this.flushTimer);this.pending.clear();
+    clearTimeout(timeout);clearTimeout(this.flushTimer);this.flushTimer=null;this.pending.clear();
     const was=this.ready;this.ready=false;fail(Error('اتصال مسیر جایگزین قطع شد'));
     if(was)this.onLost();
     if(!this.closed&&this.autoReconnect)this.schedule();
