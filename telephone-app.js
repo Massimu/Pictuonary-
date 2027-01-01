@@ -5,6 +5,7 @@ const HOST='telephone-host',DEVICE='telephone-device';
 let mode=null,room=null,model=null,view=null,self='host',invite='',online=false,clockOffset=0;
 let taskKey='',pending=null,lastSent=0,lastSync=0,lastSecond=-1,strokes=[],drawing=false,ink=Telephone.colors[0],eraser=false;
 let browse=-1,albumData=null,lastPath='',toastTimer=0,exportIndex=-1;
+let localStep=null,localPlaying=false,localNextAt=0,albumGridKey='';
 const authPeers=new Set();
 let draftDirty=false,draftSent=0,draftRevision=0,draftStorageKey='',lastDraftSave=0;
 function markDraft(){draftDirty=true}
@@ -37,7 +38,8 @@ function save(){
 function sendView(id){
  if(!room||!model)return;
  const value=JSON.parse(JSON.stringify(Telephone.view(model,id)));
- room.send(id,{type:'view',value,now:Date.now()});
+ const packet={type:'view',value,now:Date.now()};
+ if(room.sendLatest)room.sendLatest(id,'view',packet);else room.send(id,packet);
 }
 function publish(){
  if(mode==='host'){save();for(const p of model.players)if(p.id!=='host'&&p.connected&&authPeers.has(p.id))sendView(p.id)}
@@ -176,9 +178,18 @@ $('chainSelect').onchange=()=>{if(mode==='host'&&Telephone.selectChain(model,Num
 $('restart').onclick=()=>{if(mode==='host'&&confirm('زنجیره‌های فعلی پاک و بازی تازه ساخته شود؟')){
  if(Telephone.lobby(model)){taskKey='';browse=-1;albumData=null;publish()}
 }};
-$('localChain').onchange=()=>{
- browse=Number($('localChain').value);albumData=null;lastPath='';
+function browseChain(index){
+ browse=index;albumData=null;lastPath='';localStep=null;localPlaying=false;
  if(browse>=0){if(mode==='host')albumData=Telephone.albumChain(model,browse);else room?.send('host',{type:'album',index:browse})}
+ renderReveal(current());
+}
+$('localChain').onchange=()=>browseChain(Number($('localChain').value));
+$('localPrev').onclick=()=>{if(albumData){localPlaying=false;localStep=Math.max(0,(localStep??albumData.entries.length-1)-1);renderReveal(current())}};
+$('localNext').onclick=()=>{if(albumData){localPlaying=false;localStep=Math.min(albumData.entries.length-1,(localStep??-1)+1);renderReveal(current())}};
+$('localPlay').onclick=()=>{
+ if(!albumData)return;
+ if(localPlaying)localPlaying=false;
+ else{if(localStep==null||localStep>=albumData.entries.length-1)localStep=0;localPlaying=true;localNextAt=Date.now()+2200}
  renderReveal(current());
 };
 function options(el,items,value){
@@ -308,8 +319,25 @@ function renderReveal(v){
   options($('chainSelect'),Array.from({length:v.total},(_,i)=>[i,'زنجیره '+fa(i+1)]),v.reveal.chain);
   $('auto').textContent=v.reveal.playing?'توقف پخش':'پخش خودکار';$('unlockAlbum').hidden=!!v.album;
  }
- if(v.album)options($('localChain'),[[-1,'همراه میزبان'],...v.album.map((c,i)=>[i,'زنجیره '+fa(i+1)+' · '+nameOf(c.owner,v)])],browse);
- const entries=browse>=0?(albumData?.entries||[]):v.entries;
+ if(v.album){
+  options($('localChain'),[[-1,'همراه میزبان'],...v.album.map((c,i)=>[i,'زنجیره '+fa(i+1)+' · '+nameOf(c.owner,v)])],browse);
+  const sig=JSON.stringify([v.album,browse]);
+  if(sig!==albumGridKey){
+   albumGridKey=sig;const grid=$('albumGrid');grid.replaceChildren();
+   v.album.forEach((c,i)=>{
+    const b=node('button',null,'album-tile');b.type='button';b.setAttribute('aria-pressed',String(i===browse));
+    b.append(node('span',fa(i+1),'album-number'),node('strong',nameOf(c.owner,v)),node('small',fa(c.steps)+' مرحله'));
+    b.onclick=()=>browseChain(i);grid.append(b);
+   });
+  }
+ }
+ const length=albumData?.entries.length||0;
+ $('localPlay').disabled=!length;$('localPrev').disabled=!length||localStep===0;
+ $('localNext').disabled=!length||localStep===length-1;
+ $('localPlay').textContent=localPlaying?'Ⅱ توقف':'▶ پخش داستان';
+ $('localProgress').textContent=length?fa((localStep??length-1)+1)+' / '+fa(length):'';
+ const allEntries=browse>=0?(albumData?.entries||[]):v.entries;
+ const entries=browse>=0&&localStep!=null?allEntries.slice(0,localStep+1):allEntries;
  const chain=browse>=0?browse:v.reveal.chain,key=chain+':'+entries.length+':'+(browse>=0)+':'+!!albumData;
  $('revealLabel').textContent='زنجیره '+fa(chain+1)+' · آغازگر '+nameOf(browse>=0&&albumData?albumData.owner:v.owner,v);
  if(key===lastPath)return;lastPath=key;
@@ -321,7 +349,12 @@ function renderReveal(v){
   const kindLabel=entry.kind==='draw'?'نقاشی':entry.kind==='missing'?'بدون پاسخ':i===0?'ایده آغازین':'حدس';
   card.append(node('small',fa(i+1)+' · '+kindLabel+' · '+nameOf(entry.author,v)));
   if(entry.kind==='text')card.append(node('strong',entry.text));
-  else if(entry.kind==='draw')card.append(picture(entry.strokes));
+  else if(entry.kind==='draw'){
+   card.append(picture(entry.strokes));
+   const b=node('button','▶ بازپخش نقاشی','replay-open');b.type='button';
+   b.onclick=()=>ReplayUI.open(entry.strokes.map(s=>({color:s.c,width:s.w,points:s.p})),'بازپخش نقاشی');
+   card.append(b);
+  }
   else card.append(node('strong','بدون پاسخ'));
   path.append(card);
  });
@@ -335,16 +368,21 @@ function render(){
  $('phase').textContent=v.phase==='lobby'?'اتاق انتظار':v.phase==='play'?'زنجیره زنده':'آلبوم مشترک';
  $('title').textContent=v.phase==='lobby'?'آماده‌سازی اتاق':v.phase==='play'?'تلفن نقاشی':'نمایش داستان‌ها';
  $('presence').textContent=fa(v.players.filter(p=>p.connected).length)+' بازیکن آنلاین';
- if(v.phase==='lobby'){if(draftStorageKey)remove(draftStorageKey);draftStorageKey='';taskKey='';browse=-1;albumData=null;lastPath='';renderLobby(v)}
- if(v.phase==='play'){browse=-1;albumData=null;lastPath='';renderPlay(v)}
+ if(v.phase==='lobby'){albumGridKey='';localStep=null;localPlaying=false;if(draftStorageKey)remove(draftStorageKey);draftStorageKey='';taskKey='';browse=-1;albumData=null;lastPath='';renderLobby(v)}
+ if(v.phase==='play'){localStep=null;localPlaying=false;albumGridKey='';browse=-1;albumData=null;lastPath='';renderPlay(v)}
  if(v.phase==='reveal'){if(draftStorageKey)remove(draftStorageKey);draftStorageKey='';renderReveal(v)}
  updateClock();
 }
+$('syncRoom').onclick=()=>{
+ if(mode==='host'){publish();toast('وضعیت اتاق دوباره ارسال شد.')}
+ else if(mode==='guest'){room?.send('host',{type:'sync'});toast('درخواست همگام‌سازی ارسال شد.')}
+};
 function updateClock(){
  const v=current();if(!v||!mode)return;
  const connected=mode==='host'?!!room?.mqtt?.ready:online&&!!room?.mqtt?.ready&&Date.now()-(room.lastHost||0)<45000;
  $('connection').textContent=connected?'زنده و همگام':'در حال اتصال مجدد';
  $('connection').closest('.live-bar').dataset.state=connected?'live':'offline';
+ const h=room?.health?.();$('linkHealth').textContent=h?(mode==='host'?fa(h.routes)+' مسیر فعال':h.rtt!=null?fa(h.rtt)+' ms · '+fa(h.routes)+' مسیر':fa(h.routes)+' مسیر فعال'):'';
  const play=v.phase==='play';$('clock').hidden=!play;$('timeBar').hidden=!play;
  if(!play){$('progressText').textContent=v.phase==='reveal'?'نمایش زنجیره‌ها':'اتاق انتظار';return}
  const ms=v.paused?v.remaining:Math.max(0,v.deadline-(Date.now()+clockOffset));
@@ -359,6 +397,10 @@ function updateClock(){
 }
 function tick(){
  const v=current();
+ if(v?.phase==='reveal'&&localPlaying&&albumData&&Date.now()>=localNextAt){
+  if(localStep<albumData.entries.length-1){localStep++;localNextAt=Date.now()+2200}else localPlaying=false;
+  renderReveal(v);
+ }
  if(v?.phase==='play'&&!v.paused){
   const remaining=v.deadline-(Date.now()+clockOffset);
   if(remaining<=0&&remaining>-Telephone.GRACE&&Date.now()-draftSent>800)flushDraft(true);

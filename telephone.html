@@ -31,7 +31,7 @@
 </ol></section></div></section>
 <section id="room" hidden>
 <div class="room-head"><div><span id="phase" class="eyebrow dark">اتاق</span><h1 id="title">تلفن نقاشی</h1></div><div class="head-actions"><div id="clock" class="timer" hidden></div><button id="leave" class="quiet">خروج</button></div></div>
-<div class="live-bar"><span class="live-indicator"><i></i><strong id="connection">در حال اتصال</strong></span><span id="presence"></span><span id="progressText"></span></div>
+<div class="live-bar"><span class="live-indicator"><i></i><strong id="connection">در حال اتصال</strong></span><span id="presence"></span><span id="progressText"></span><span id="linkHealth"></span><button id="syncRoom" class="quiet" type="button">همگام‌سازی</button></div>
 <div id="timeBar" class="round-meter" hidden><span></span></div>
 <div id="invite" class="invite" hidden><div><strong>دعوت دوستان</strong><small>لینک را خصوصی بفرستید.</small></div><button id="copy" class="primary">کپی لینک</button><details class="invite-details"><summary>نمایش لینک</summary><input id="link" dir="ltr" readonly></details></div>
 <section id="lobby" class="phone-lobby" hidden>
@@ -59,11 +59,14 @@
 <div class="tool-actions"><button id="prev" class="quiet">قبلی</button><button id="auto" class="primary">پخش خودکار</button><button id="next" class="quiet">بعدی</button></div>
 <div class="tool-actions"><button id="unlockAlbum" class="quiet">باز کردن کل آلبوم</button><button id="restart" class="quiet">بازی دوباره</button></div></div>
 <div class="album-caption"><span class="album-symbol">⇄</span><div><small>مسیر تغییر داستان</small><div id="revealLabel" class="muted"></div></div></div><div id="path" class="reveal-path"></div>
-<div id="albumPicker" class="panel" hidden><label>مرور زنجیره‌ها<select id="localChain"></select></label></div>
+<div id="albumPicker" class="panel" hidden><div class="replay-header"><div><span class="eyebrow dark">آلبوم کامل</span><h2>داستان‌های گروه</h2></div></div>
+<div id="albumGrid" class="album-grid"></div>
+<label>مرور زنجیره‌ها<select id="localChain"></select></label>
+<div class="tool-actions local-controls"><button id="localPrev" class="quiet" type="button">قبلی</button><button id="localPlay" class="primary" type="button">▶ پخش داستان</button><button id="localNext" class="quiet" type="button">بعدی</button><span id="localProgress" class="muted"></span></div></div>
 </section>
 </section>
 </main>
 <footer>تلفن نقاشی · بازی گروهی فارسی</footer>
 <div id="toast" role="status"></div>
-<script src="./sound.js"></script><script src="./online.js"></script><script src="./telephone.js"></script><script src="./words-extra.js"></script><script src="./classic.js"></script><script src="./words.js"></script><script src="./telephone-app.js"></script>
+<script src="./sound.js"></script><script src="./online.js"></script><script src="./telephone.js"></script><script src="./words-extra.js"></script><script src="./classic.js"></script><script src="./words.js"></script><script src="./replay.js"></script><script src="./replay-ui.js"></script><script src="./telephone-app.js"></script>
 </body></html>

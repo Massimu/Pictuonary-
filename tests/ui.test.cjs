@@ -16,7 +16,9 @@ test('host lobby, guest joins, drawing and scoring render without missing contro
  class Option{constructor(text,value){this.text=text;this.value=value}}
  let activeRoom;
  class Room{constructor(o){this.o=o;this.sent=[];activeRoom=this}async connect(){}broadcast(msg){this.sent.push({msg});return true}send(id,msg){this.sent.push({id,msg});return true}close(){}}
- const context=vm.createContext({document,Option,Game:require('../game.js'),PersianWords:require('../words.js'),
+ let replayMounts=0;
+ const context=vm.createContext({document,Option,Game:require('../game.js'),Replay:require('../replay.js'),
+  ReplayUI:{mount(){replayMounts++;return ()=>{}}},PersianWords:require('../words.js'),
   GameSound:{enabled:true,setEnabled(){},unlock(){},play(){},reaction(){return 'آفرین'}},
   WordPicker:require('../picker.js'),Online:{Room,createIdentity:async()=>({pub:'pub',verify:'verify'}),token:n=>'a'.repeat(Math.ceil(n*4/3))},GameBackup:{},URL,URLSearchParams,
   location:{href:'https://example.test/',hash:'',pathname:'/'},localStorage:storage(),sessionStorage:storage(),
@@ -60,5 +62,9 @@ test('host lobby, guest joins, drawing and scoring render without missing contro
  assert.ok(activeRoom.sent.some(x=>x.msg.type==='sync'));
  run(`receiveGuest('host',{type:'view',value:{...view,boardRev:4},ack:0,session:actionSession,serverNow:Date.now()})`);
  assert.equal(run('syncTarget'),0);
+ // The host and guests receive the same replay index after a round ends.
+ run("mode='host';self='host';Game.end(state,'skip');render()");
+ assert.equal(run('replayRound'),1);assert.equal(replayMounts,1);
+ assert.equal(run('state.replayIndex.length'),1);
 
 });

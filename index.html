@@ -14,14 +14,24 @@
 <div class="hero">
 <div class="hero-copy"><span class="eyebrow">بازی گروهی آنلاین</span><h1>بکش، حدس بزن!</h1><p>اتاق بسازید، دوستان را دعوت کنید و روی بوم زنده با هم بازی کنید.</p>
 <div class="hero-tags"><span id="wordCount">بانک واژه فارسی</span><span>تیمی و زنده</span><span>تا ۱۶ نفر</span></div></div>
-<svg class="hero-art" viewBox="0 0 270 180" aria-hidden="true">
- <g transform="rotate(-8 123 90)"><rect x="28" y="23" width="172" height="126" rx="17" fill="#b9a7ff" opacity=".45"/>
- <rect x="35" y="17" width="172" height="126" rx="17" fill="#fbf8ff"/>
- <path d="M56 110l34-40 23 25 21-32 48 47" fill="none" stroke="#6747ba" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
- <circle cx="158" cy="48" r="13" fill="#f3b84d"/></g>
- <g transform="rotate(32 204 103)"><rect x="193" y="46" width="19" height="90" rx="5" fill="#ffcc64"/><path d="M193 136l9 15 10-15" fill="#f5d2ab"/><path d="M199 146l3 5 4-5" fill="#2d2452"/><path d="M193 61h19" stroke="#db8e45" stroke-width="4"/></g>
- <path d="M21 50l4-8 4 8 8 4-8 4-4 8-4-8-8-4zM232 25l3-6 3 6 6 3-6 3-3 6-3-6-6-3z" fill="#a9eee0"/>
-</svg></div>
+<svg class="hero-art" viewBox="0 0 300 200" aria-hidden="true">
+ <defs>
+  <linearGradient id="artPaper" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e9e1ff"/></linearGradient>
+  <linearGradient id="artInk" x2="1" y2="1"><stop stop-color="#7c5dd0"/><stop offset="1" stop-color="#44318b"/></linearGradient>
+ </defs>
+ <circle cx="150" cy="99" r="79" fill="#bba9fa" opacity=".14"/>
+ <circle cx="150" cy="99" r="67" fill="none" stroke="#dacfff" stroke-dasharray="3 7" opacity=".5"/>
+ <g transform="rotate(10 161 95)"><rect x="76" y="34" width="160" height="117" rx="19" fill="#a28ae9"/><rect x="70" y="27" width="160" height="117" rx="19" fill="url(#artPaper)"/>
+ <rect x="82" y="39" width="136" height="88" rx="12" fill="#f3edff"/>
+ <circle cx="184" cy="60" r="13" fill="#f1ad49"/>
+ <path d="M88 110l32-39 24 28 18-21 45 37H88z" fill="#86d5c1"/>
+ <path d="M89 111l31-40 24 28 18-21 45 37" fill="none" stroke="url(#artInk)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+ </g>
+ <g transform="rotate(-12 68 142)"><rect x="28" y="119" width="75" height="42" rx="14" fill="#7dd9c0"/><path d="M42 160l-5 12 19-12" fill="#7dd9c0"/>
+ <circle cx="48" cy="140" r="4" fill="#245b57"/><circle cx="65" cy="140" r="4" fill="#245b57"/><circle cx="82" cy="140" r="4" fill="#245b57"/></g>
+ <g transform="rotate(32 237 112)"><rect x="229" y="76" width="17" height="74" rx="5" fill="#ffcc64"/><path d="M229 150l8.5 15 8.5-15" fill="#f7dbb8"/><path d="M234 159l3.5 6 3.5-6" fill="#392754"/><path d="M229 88h17" stroke="#da8e48" stroke-width="4"/></g>
+ <path d="M34 61l4-9 4 9 9 4-9 4-4 9-4-9-9-4zM262 24l3-7 3 7 7 3-7 3-3 7-3-7-7-3z" fill="#b1f1df"/>
+ </svg></div>
 <div class="mode-picker" aria-label="انتخاب بازی">
 <a class="mode-card selected" href="./" aria-current="page"><span class="mode-icon">✎</span><span><strong>نقاشی و حدس</strong><small>یک نقاش، چند حدس‌زن</small></span></a>
 <a class="mode-card" href="./telephone.html"><span class="mode-icon">⇄</span><span><strong>تلفن نقاشی</strong><small>زنجیره متن و تصویر</small></span></a>
@@ -39,7 +49,7 @@
 <div class="room-head"><div><span class="eyebrow dark" id="phaseLabel"></span><h1 id="roundTitle">اتاق بازی</h1></div><div class="head-actions"><div class="timer" id="timer" aria-label="زمان باقی مانده">۶۰</div><button id="leave" class="quiet">خروج</button></div></div>
 <div id="liveBar" class="live-bar" hidden>
  <span class="live-indicator"><i></i><strong id="liveState">زنده و همگام</strong></span>
- <span id="livePlayers"></span><span id="liveRound"></span>
+ <span id="livePlayers"></span><span id="liveRound"></span><span id="linkHealth"></span><button id="syncRoom" class="quiet" type="button">همگام‌سازی</button>
 </div>
 <div id="roundMeter" class="round-meter" hidden aria-hidden="true"><span></span></div>
 <div id="reactionBox" class="reaction" role="status" hidden></div>
@@ -79,6 +89,11 @@
 <div id="lobbyStartBar" class="lobby-start"><span id="startHint" role="status"></span><button id="startGame" class="primary" type="submit" form="configForm">شروع بازی ←</button></div>
 </div>
 <section id="resultsShowcase" class="results-showcase" hidden aria-label="نتیجه بازی"></section>
+<section id="replayStudio" class="replay-studio" hidden>
+<div class="replay-header"><div><span class="eyebrow dark">آلبوم بازی</span><h2>گالری بازپخش دورها</h2></div><span class="task-badge">بازپخش نقاشی</span></div>
+<div class="replay-nav"><button id="replayPrev" class="quiet" type="button">قبلی</button><select id="replayRound" aria-label="انتخاب دور"></select><button id="replayNext" class="quiet" type="button">بعدی</button></div>
+<p id="replayInfo" class="muted" role="status"></p><div id="replayStats" class="replay-stats"></div><div id="replayPlayer"></div>
+</section>
 <div id="play" hidden>
 <div class="phase-steps" id="phaseSteps"><span data-step="reveal">۱ · آماده‌سازی</span><span data-step="drawing">۲ · نقاشی و حدس</span><span data-step="result">۳ · نتیجه</span></div>
 <div class="play-layout">
@@ -113,5 +128,5 @@
 <button class="primary" type="submit">فعال‌سازی پشتیبان خودکار</button><button id="restoreGit" class="quiet" type="button">بازیابی اتاق</button></form>
 <p id="backupStatus" role="status"></p><button id="backupOff" class="quiet">قطع پشتیبان</button></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="./sound.js"></script><script src="./words-extra.js"></script><script src="./classic.js"></script><script src="./words.js"></script><script src="./game.js"></script><script src="./online.js"></script><script src="./backup.js"></script><script src="./picker.js"></script><script src="./app.js"></script>
+<script src="./sound.js"></script><script src="./words-extra.js"></script><script src="./classic.js"></script><script src="./words.js"></script><script src="./replay.js"></script><script src="./replay-ui.js"></script><script src="./game.js"></script><script src="./online.js"></script><script src="./backup.js"></script><script src="./picker.js"></script><script src="./app.js"></script>
 </body></html>

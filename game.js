@@ -1,5 +1,6 @@
 (function(root){
 'use strict';
+const ReplayCodec=typeof module!=='undefined'&&module.exports?require('./replay.js'):root.Replay;
 const GRACE=4000;
 const levels=['easy','medium','hard'];
 const normalize=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/ي|ى/g,'ی').replace(/ك/g,'ک').replace(/[\u064b-\u065f]/g,'').replace(/[\u200c\u200d\u200e\u200f]/g,' ').replace(/[\p{P}\p{S}]/gu,' ').replace(/\s+/g,' ').trim();
@@ -12,7 +13,7 @@ function create(host,settings={}){
  const st={rounds:6,seconds:60,level:'mixed',category:'classic',teams:2,artistBonus:100,...settings};
  return {schema:2,players:[{id:host.id,name:String(host.name).trim().slice(0,24),team:0,connected:true}],settings:st,
   scores:Array(st.teams).fill(0),phase:'lobby',round:0,drawer:null,lastTeam:-1,turnCounts:{},word:null,used:[],
-  strokes:[],drafts:{},boardRev:0,deadline:null,remaining:st.seconds,solved:[],correctIds:[],result:null,log:[]};
+  strokes:[],drafts:{},boardRev:0,deadline:null,remaining:st.seconds,solved:[],correctIds:[],result:null,log:[],replays:[]};
 }
 function counts(s){return Array.from({length:s.settings.teams},(_,i)=>s.players.filter(p=>p.connected&&p.team===i).length)}
 function ready(s){const c=counts(s);return c.length>=2&&c.every(n=>n>=1)}
@@ -62,7 +63,12 @@ function end(s,reason,now=Date.now()){
  const bonus=other.length&&artist?s.settings.artistBonus:0;
  if(bonus)s.scores[artist.team]+=bonus;
  s.result={reason,word:s.word?.word||'',solved:s.solved.map(x=>({...x})),artistTeam:artist?.team,artistBonus:bonus};
- s.phase='result';s.deadline=null;s.drafts={};s.log.push({round:s.round,drawer:s.drawer,...s.result});return true;
+ s.phase='result';s.deadline=null;s.drafts={};s.log.push({round:s.round,drawer:s.drawer,...s.result});
+ s.replays=s.replays||[];
+ s.replays.push({round:s.round,drawer:s.drawer,word:s.result.word,scores:[...s.scores],
+  solved:s.result.solved,art:ReplayCodec.pack(s.strokes)});
+ s.replayIndex=s.replays.map(({art,...meta})=>meta);
+ return true;
 }
 function finishIfComplete(s,now=Date.now()){
  const teams=eligibleTeams(s);
@@ -103,8 +109,8 @@ function pause(s,now=Date.now()){
  if(s.phase==='paused'){s.phase='drawing';s.deadline=now+s.remaining*1000;return true}return false;
 }
 function view(s,id){
- const {word,used,drafts,...rest}=s;
- return {...rest,players:s.players.map(({auth,...p})=>p),word:s.drawer===id&&['reveal','drawing','paused'].includes(s.phase)?word:null,
+ const {word,used,drafts,replays,...rest}=s;
+ return {...rest,replayIndex:(replays||[]).map(({art,...meta})=>meta),players:s.players.map(({auth,...p})=>p),word:s.drawer===id&&['reveal','drawing','paused'].includes(s.phase)?word:null,
   clue:word?{level:word.level,category:word.category}:null,result:['result','finished'].includes(s.phase)?s.result:null};
 }
 function drawOp(s,id,op){
@@ -124,6 +130,7 @@ function drawOp(s,id,op){
  if(op.kind==='undo'){s.strokes.pop();return true}
  if(op.kind==='clear'){s.strokes=[];return true}return false;
 }
-const api={GRACE,setDraft,clearDraft,timeout,levels,normalize,pick,create,counts,ready,addPlayer,configure,assign,autoTeams,begin,start,end,guess,award,canGuess,eligibleTeams,finishIfComplete,scoreAt,pause,view,drawOp};
+function replay(s,round){return Number.isInteger(round)?s.replays?.find(r=>r.round===round)||null:null}
+const api={replay,GRACE,setDraft,clearDraft,timeout,levels,normalize,pick,create,counts,ready,addPlayer,configure,assign,autoTeams,begin,start,end,guess,award,canGuess,eligibleTeams,finishIfComplete,scoreAt,pause,view,drawOp};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Game=api;
 })(globalThis);

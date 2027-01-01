@@ -54,3 +54,9 @@
  .path-arrow{justify-self:center;transform:rotate(-90deg)}
  .reveal-path canvas{max-height:300px;object-fit:contain}
 }
+.album-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:9px;margin:12px 0}
+.album-tile{display:grid;text-align:start;gap:3px;align-content:start;background:#fff;border:1px solid #d7c9ed;border-top:4px solid #7656bf;border-radius:15px;padding:12px;color:#31234d;overflow-wrap:anywhere}
+.album-tile:nth-child(3n+2){border-top-color:#269984}.album-tile:nth-child(3n){border-top-color:#cf8b29}
+.album-tile[aria-pressed=true]{background:#e8e0ff;outline:2px solid #7656bf}
+.album-number{font-size:.78rem;color:#664aa6}.album-tile small{color:#625575;font-weight:400}
+.local-controls{margin-top:10px}.reveal-card .replay-open{justify-self:start}

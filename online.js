@@ -146,7 +146,7 @@ class Room{
   if(!/^[a-zA-Z0-9_-]{20,50}$/.test(room)||!/^[a-zA-Z0-9_-]{43}$/.test(secret))throw Error('لینک اتاق معتبر نیست');
   Object.assign(this,{room,secret,id,host,identity,publicKeys,brokerId,onData,onStatus,onJoin,onConnection});
   this.base='pict-lab/'+room;this.peers=new Map();this.parts=new Map();this.incoming=Promise.resolve();this.outgoing=Promise.resolve();
-  this.routeSeen=new Map();this.lastPrivate=0;this.epoch=token(12);this.seq=0;this.broadcastSeq=0;this.lastBroadcast=0;this.retiredEpochs=new Set();this.closed=false;this.joined=false;
+  this.latest=new Map();this.metrics={switches:0,reconnects:0,rtt:null};this.routeSeen=new Map();this.lastPrivate=0;this.epoch=token(12);this.seq=0;this.broadcastSeq=0;this.lastBroadcast=0;this.retiredEpochs=new Set();this.closed=false;this.joined=false;
  }
  async init(){
   this.group=await roomKey(this.secret);
@@ -177,6 +177,7 @@ class Room{
   globalThis.document?.addEventListener('visibilitychange',this.wake);
  }
  ready(){
+  if(this.wasReady)this.metrics.reconnects++;this.wasReady=true;
   this.onStatus?.('سرویس اتصال بازی آماده است');this.onConnection?.(true);
   if(this.host){this.epoch=token(12);this.broadcastSeq=0;this.broadcast({type:'pulse'})}
   else this.onJoin?.('host');
@@ -186,8 +187,23 @@ class Room{
   if(this.host){for(const id of this.peers.keys())this.onPeerClose?.(id);this.peers.clear()}
   else {this.joined=false;this.onPeerClose?.('host')}
  }
- queue(fn){
-  this.outgoing=this.outgoing.then(()=>{if(!this.closed&&this.mqtt?.ready)return fn()}).catch(()=>this.onStatus?.('ارسال پیام بازی ناموفق بود'));
+ queue(fn,always=false){
+  this.outgoing=this.outgoing.then(()=>{if(always||(!this.closed&&this.mqtt?.ready))return fn()}).catch(()=>this.onStatus?.('ارسال پیام بازی ناموفق بود'));
+ }
+ queueLatest(key,fn){
+  const existing=this.latest.has(key);this.latest.set(key,fn);if(existing)return;
+  this.queue(()=>{
+   const work=this.latest.get(key);this.latest.delete(key);
+   if(!this.closed&&this.mqtt?.ready)return work?.();
+  },true);
+ }
+ sendLatest(id,channel,data){
+  if(!this.host||this.closed||!this.mqtt?.ready||!this.peers.has(id))return false;
+  this.queueLatest('private:'+id+':'+channel,async()=>{
+   const peer=this.peers.get(id);if(!peer)return;
+   const box=await seal(peer.key,{at:Date.now(),epoch:this.epoch,seq:++peer.outSeq,data});
+   this.emit(this.base+'/down/'+id,{kind:'data',box},peer.route);
+  });return true;
  }
  emit(topic,obj,route){
   const publish=payload=>route?this.mqtt.publishTo(route,topic,payload):this.mqtt.publish(topic,payload);
@@ -201,7 +217,11 @@ class Room{
   if(this.closed||!this.mqtt?.ready)return false;
   if(this.host){
    const peer=this.peers.get(id);if(!peer)return false;
-   this.queue(async()=>{const box=await seal(peer.key,{at:Date.now(),epoch:this.epoch,seq:++peer.outSeq,data});this.emit(this.base+'/down/'+id,{kind:'data',box},peer.route)});
+   this.queue(async()=>{
+    if(this.peers.get(id)!==peer)return;
+    const box=await seal(peer.key,{at:Date.now(),epoch:this.epoch,seq:++peer.outSeq,data});
+    this.emit(this.base+'/down/'+id,{kind:'data',box},peer.route)
+   });
   }else if(id==='host'&&data.type==='join'){
    this.joinData=data;this.hello();
   }else if(id==='host'&&this.joined){
@@ -211,14 +231,15 @@ class Room{
  }
  hello(keepalive=false){
   if(!this.joinData||!this.mqtt?.ready)return;
-  this.queue(async()=>{
-   const box=await seal(this.key,{at:Date.now(),secret:this.secret,data:{...this.joinData,keepalive}});
+  this.queueLatest('hello',async()=>{
+   const box=await seal(this.key,{at:Date.now(),secret:this.secret,data:{...this.joinData,...this.resumeState?.(),keepalive}});
    this.emit(this.base+'/up',{kind:'hello',id:this.id,pub:this.pub,box});
   });
  }
  broadcast(data){
   if(!this.host||this.closed||!this.mqtt?.ready)return false;
-  this.queue(async()=>{
+  const enqueue=data?.type==='pulse'?fn=>this.queueLatest('pulse',fn):fn=>this.queue(fn);
+  enqueue(async()=>{
    const box=await seal(this.group,{at:Date.now(),epoch:this.epoch,seq:++this.broadcastSeq,data});
    const sig=url64(await crypto.subtle.sign(signAlg,this.signKey,enc.encode(box)));
    this.emit(this.base+'/broadcast',{kind:'broadcast',box,sig});
@@ -244,7 +265,9 @@ class Room{
     let key,p;try{key=await exchange(this.exchangeKey,m.pub);p=await unseal(key,m.box)}catch{return}
     if(p.secret!==this.secret||!Number.isFinite(p.at)||Math.abs(Date.now()-p.at)>60000)return;
     const old=this.peers.get(m.id),same=old?.pub===m.pub;
-    const peer={key,pub:m.pub,route:brokerId,last:Date.now(),inSeq:same?old.inSeq:0,outSeq:same?old.outSeq:Date.now()*1000};
+    // Reuse the peer object on keepalive so queued sends cannot fork its sequence.
+    const peer=same?old:{key,pub:m.pub,route:brokerId,last:Date.now(),inSeq:0,outSeq:Date.now()*1000};
+    peer.route=brokerId;peer.last=Date.now();
     this.peers.set(m.id,peer);
     if(this.onData?.(m.id,p.data)===false){if(old)this.peers.set(m.id,old);else this.peers.delete(m.id)}
     return;
@@ -252,7 +275,9 @@ class Room{
    const peer=this.peers.get(m.id);if(m.kind!=='data'||!peer)return;
    let p;try{p=await unseal(peer.key,m.box)}catch{return}
    if(!Number.isFinite(p.at)||Math.abs(Date.now()-p.at)>60000||!Number.isInteger(p.seq)||p.seq<=peer.inSeq)return;
-   peer.inSeq=p.seq;peer.last=Date.now();peer.route=brokerId;if(p.data?.type!=='__ping')this.onData?.(m.id,p.data);
+   peer.inSeq=p.seq;peer.last=Date.now();peer.route=brokerId;
+   if(p.data?.type==='__ping'){this.sendLatest(m.id,'pong',{type:'__pong',sent:p.data.sent});return}
+   this.onData?.(m.id,p.data);
   }else if(!this.host&&topic===this.base+'/down/'+this.id&&m.kind==='data'){
    let p;try{p=await unseal(this.key,m.box)}catch{return}
    if(!Number.isFinite(p.at)||Math.abs(Date.now()-p.at)>60000||!Number.isInteger(p.seq)||p.seq<=(this.downSeq||0))return;
@@ -261,7 +286,12 @@ class Room{
     if(this.hostEpoch)this.retiredEpochs.add(this.hostEpoch);
     this.hostEpoch=p.epoch;this.lastBroadcast=0;
    }
-   this.downSeq=p.seq;this.lastPrivate=Date.now();this.lastHost=Date.now();this.joined=true;this.onData?.('host',p.data);
+   this.downSeq=p.seq;this.lastPrivate=Date.now();this.lastHost=Date.now();this.joined=true;
+   if(p.data?.type==='__pong'){
+    const rtt=Date.now()-p.data.sent;if(Number.isFinite(rtt)&&rtt>=0&&rtt<60000)this.metrics.rtt=Math.round(rtt);
+    return;
+   }
+   this.onData?.('host',p.data);
   }else if(!this.host&&topic===this.base+'/broadcast'&&m.kind==='broadcast'){
    let p;try{
     if(!await crypto.subtle.verify(signAlg,this.verifyKey,unb64(m.sig),enc.encode(m.box)))return;
@@ -281,7 +311,9 @@ class Room{
    this.routeSeen.set(brokerId,now);
    if(!preferred||!this.mqtt.isReady(preferred)||now-(this.routeSeen.get(preferred)||0)>12000){
     this.mqtt.preferred=brokerId;
-    if(preferred&&preferred!==brokerId&&this.joined)this.hello(true);
+    if(preferred&&preferred!==brokerId){
+     this.metrics.switches++;if(this.joined)this.hello(true);
+    }
    }
    if(brokerId!==this.mqtt.preferred)return;
    this.lastPreferred=now;
@@ -299,12 +331,13 @@ class Room{
   }else{
    if(this.joined&&now-(this.lastHost||0)>45000){this.joined=false;this.onPeerClose?.('host')}
    if(this.joined){
-    this.send('host',{type:'__ping'});
+    if(!this.lastPing||now-this.lastPing>=12000){this.lastPing=now;this.send('host',{type:'__ping',sent:now})}
     // Reannounce periodically so a host that expired this peer can recover it.
     if(!this.lastHello||now-this.lastHello>12000||now-this.lastPrivate>30000){this.lastHello=now;this.hello(true)}
    }else this.hello();
   }
  }
+ health(){return {...this.metrics,routes:this.mqtt?.clients.filter(c=>c.ready).length||0,preferred:this.mqtt?.preferred||null}}
  close(){this.closed=true;clearInterval(this.timer);this.mqtt?.close();this.peers.clear();
   if(this.wake){globalThis.removeEventListener?.('online',this.wake);globalThis.document?.removeEventListener('visibilitychange',this.wake)}
  }
