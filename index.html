@@ -8,7 +8,7 @@
 </head>
 <body>
 <header class="topbar"><a class="brand" href="./" aria-label="نقاشی و حدس"><span class="brand-icon"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="m8 28 3-9L26 4l9 9-15 15-9 3z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="m22 8 9 9M11 19l9 9" stroke="currentColor" stroke-width="3"/></svg></span><span><strong>نقاشی و حدس</strong><small>بازی تصویری فارسی</small></span></a>
-<nav><button id="helpBtn" class="quiet">راهنما</button><button id="backupBtn" class="quiet">پشتیبان</button></nav></header>
+<nav><button id="soundBtn" class="quiet" aria-pressed="true" title="صدای بازی">🔊 صدا</button><button id="helpBtn" class="quiet">راهنما</button><button id="backupBtn" class="quiet">پشتیبان</button></nav></header>
 <main id="app">
 <section id="home">
 <div class="hero"><div class="hero-copy"><span class="eyebrow">بازی دورهمی فارسی</span><h1>بکش، حدس بزن!</h1><p>از یک خط ساده تا یک حدس عالی. با دوستانت نقاشی کن، حدس بزن و امتیاز بگیر.</p><div class="hero-tags"><span>۳۶۸ واژه</span><span>۳ سطح</span><span>۲ تا ۸ نفر</span></div></div>
@@ -22,15 +22,19 @@
 <div class="panel-head"><div><span class="eyebrow dark">تنظیمات</span><h2>بازی تازه</h2></div><span id="modeLabel" class="badge">یک دستگاه</span></div>
 <div class="fields">
 <label id="namesField">نام بازیکنان <small>هر نام در یک خط، ۲ تا ۸ نفر</small><textarea id="names" rows="3" placeholder="مریم&#10;علی" required>مریم
-علی</textarea></label>
+علی
+سارا
+رضا</textarea></label>
 <label id="hostField" hidden>نام شما<input id="hostName" maxlength="24" placeholder="مثلاً مریم"></label>
-<div class="field-grid"><label>سطح<select id="level"><option value="easy">آسان</option><option value="medium">متوسط</option><option value="hard">سخت</option><option value="mixed" selected>ترکیبی</option></select></label>
+<div class="field-grid"><label>قانون بازی<select id="rules"><option value="teams" selected>تیمی · حدس هم‌تیمی‌ها</option><option value="classic">آزاد · حدس همه</option></select></label>
+<label>سطح<select id="level"><option value="easy">آسان</option><option value="medium">متوسط</option><option value="hard">سخت</option><option value="mixed" selected>ترکیبی</option></select></label>
 <label>موضوع<select id="category"><option value="all">همه موضوع‌ها</option></select></label>
 <label>تعداد دور<select id="rounds"><option>3</option><option selected>6</option><option>9</option><option>12</option><option>18</option><option>24</option></select></label>
 <label>زمان هر دور<select id="seconds"><option value="30">۳۰ ثانیه</option><option value="60" selected>۶۰ ثانیه</option><option value="90">۹۰ ثانیه</option><option value="120">۱۲۰ ثانیه</option></select></label>
 <label>تعداد تیم<select id="teams"><option value="2">۲ تیم</option><option value="3">۳ تیم</option><option value="4">۴ تیم</option></select></label></div>
 <details><summary>واژه‌های دلخواه</summary><label>هر واژه در یک خط <small>در کنار بانک اصلی استفاده می‌شود.</small><textarea id="custom" maxlength="5000" rows="3" placeholder="مثلاً: باغ انار"></textarea></label><label>سطح واژه‌های دلخواه<select id="customLevel"><option value="easy">آسان</option><option value="medium" selected>متوسط</option><option value="hard">سخت</option></select></label></details>
 </div>
+<p id="rulesInfo" class="muted">در حالت تیمی هر تیم حداقل دو بازیکن می‌خواهد. فقط هم‌تیمی‌های نقاش حدس می‌زنند.</p>
 <p id="setupInfo" class="muted">نقاشی بدون نوشتن حروف و اعداد. اولین حدس درست امتیاز می‌گیرد.</p>
 <button type="submit" class="primary wide">شروع بازی</button>
 </form>
@@ -38,10 +42,14 @@
 <div id="resumeBox" class="panel" hidden><h2>بازی ذخیره‌شده</h2><p class="muted">می‌توانید بازی را به صورت یک دستگاه ادامه دهید.</p><button id="resume" class="primary">ادامه بازی</button> <button id="discard" class="quiet">حذف ذخیره</button></div>
 </section>
 <section id="gameArea" hidden>
-<div class="game-header"><div><span id="phaseLabel" class="eyebrow dark"></span><h1 id="roundTitle"></h1></div><div class="timer" id="timer" aria-live="off">۶۰</div><button id="leave" class="quiet">خروج</button></div>
+<div class="game-header"><div><span id="phaseLabel" class="eyebrow dark"></span><h1 id="roundTitle"></h1></div><div class="timer" id="timer" aria-live="off">۶۰</div><div class="time-track" aria-hidden="true"><div id="timeFill"></div></div><button id="leave" class="quiet">خروج</button></div>
 <div id="inviteBox" class="invite" hidden><div><strong>لینک دعوت</strong><small>فقط برای دوستان بفرستید. هر دارنده لینک می‌تواند درخواست اتصال بدهد.</small></div><button id="copyInvite" class="primary">کپی لینک</button><input id="inviteLink" readonly dir="ltr" aria-label="لینک دعوت"></div>
+<div id="connectionBanner" class="role-banner" data-role="spectator" role="status" hidden>ارتباط قطع شده؛ در حال اتصال دوباره به میزبان…</div>
+<div id="phaseSteps" class="phase-steps" aria-label="مراحل دور"><span data-step="reveal">۱ · آماده‌سازی</span><span data-step="drawing">۲ · نقاشی و حدس</span><span data-step="result">۳ · نتیجه</span></div>
+<div id="teamLobby" class="panel team-lobby" hidden><div class="panel-head"><div><span class="eyebrow dark">آماده‌سازی تیم‌ها</span><h2>انتخاب تیم</h2></div></div><p id="teamHint" class="muted"></p><div id="teamChoices"></div></div>
 <div class="game-grid">
 <div class="board-col">
+<div id="roleBanner" class="role-banner" aria-live="polite"></div>
 <div id="wordBox" class="word-box" aria-live="polite"></div>
 <div class="canvas-wrap"><canvas id="board" width="1000" height="650" aria-label="بوم نقاشی"></canvas><div id="boardHint" class="board-hint">بوم نقاشی</div></div>
 <div id="tools" class="toolbox" hidden>
@@ -58,7 +66,7 @@
 </main>
 <footer>نقاشی و حدس · بازی گروهی فارسی</footer>
 <dialog id="helpDialog"><div class="dialog-head"><h2>راهنمای بازی</h2><button class="quiet" data-close>بستن</button></div>
-<ol><li>نام‌ها، سطح، زمان و تعداد دور را انتخاب کنید.</li><li>نقاش کلمه را می‌بیند. در بازی یک‌دستگاهی دیگران تا پنهان شدن کلمه نگاه نکنند.</li><li>نقاش بدون نوشتن حرف یا عدد نقاشی می‌کند. بقیه حدس می‌زنند.</li><li>اولین پاسخ درست به تیم حدس‌زن امتیاز می‌دهد. آسان ۱، متوسط ۲ و سخت ۳ امتیاز دارد.</li><li>میزبان می‌تواند زمان را متوقف کند، دور را رد کند یا برای پاسخ هم‌معنی امتیاز بدهد.</li><li>در اتاق آنلاین، میزبان لینک را می‌فرستد و تا پایان آنلاین می‌ماند. ارتباط زنده از WebRTC و سرویس اتصال ntfy استفاده می‌کند. برخی شبکه‌ها اتصال مستقیم را مسدود می‌کنند.</li><li>پشتیبان GitHub اختیاری و فقط برای میزبان است. برای آن یک مخزن خصوصی جدا و توکن دسترسی همان مخزن لازم است.</li></ol></dialog>
+<ol><li>نام‌ها، سطح، زمان و تعداد دور را انتخاب کنید.</li><li>نقاش کلمه را می‌بیند. در بازی یک‌دستگاهی دیگران تا پنهان شدن کلمه نگاه نکنند.</li><li>در حالت تیمی فقط هم‌تیمی‌های نقاش حدس می‌زنند و تیم‌های دیگر تماشا می‌کنند. در حالت آزاد همه به‌جز نقاش می‌توانند حدس بزنند. نقاش بدون نوشتن حرف یا عدد نقاشی می‌کند.</li><li>اولین پاسخ درست به تیم حدس‌زن امتیاز می‌دهد. آسان ۱، متوسط ۲ و سخت ۳ امتیاز دارد.</li><li>در اتاق، هر نفر با نام خودش وارد می‌شود و پیش از شروع تیمش را انتخاب می‌کند. نوبت نقاشی بین تیم‌ها و اعضای آن‌ها می‌چرخد. کلمه فقط برای نقاش نمایش داده می‌شود و پس از پایان دور برای همه آشکار می‌شود.</li><li>صدای شمارش از ۱۰ ثانیه و افکت حدس اشتباه فقط روی دستگاه مربوط پخش می‌شود. از دکمه صدا برای قطع یا فعال کردن استفاده کنید.</li><li>میزبان می‌تواند زمان را متوقف کند، دور را رد کند یا برای پاسخ هم‌معنی امتیاز بدهد.</li><li>در اتاق آنلاین، میزبان لینک را می‌فرستد و تا پایان آنلاین می‌ماند. ارتباط زنده از WebRTC و سرویس اتصال ntfy استفاده می‌کند. برخی شبکه‌ها اتصال مستقیم را مسدود می‌کنند.</li><li>پشتیبان GitHub اختیاری و فقط برای میزبان است. برای آن یک مخزن خصوصی جدا و توکن دسترسی همان مخزن لازم است.</li></ol></dialog>
 <dialog id="backupDialog"><div class="dialog-head"><h2>پشتیبان بازی</h2><button class="quiet" data-close>بستن</button></div>
 <p class="muted">فقط میزبان می‌تواند پشتیبان رمزگذاری‌شده را در مخزن خصوصی ذخیره کند. توکن و گذرواژه در لینک یا مخزن ذخیره نمی‌شوند و با بستن صفحه از حافظه پاک می‌شوند.</p>
 <form id="backupForm"><label>مخزن خصوصی GitHub<input id="backupRepo" dir="ltr" placeholder="owner/private-repo" required></label>
@@ -67,5 +75,5 @@
 <div class="tool-actions"><button class="primary" type="submit">اتصال و فعال‌سازی پشتیبان خودکار</button><button id="restoreGit" class="quiet" type="button">بازیابی از GitHub</button></div></form>
 <p id="backupStatus" role="status"></p><button id="backupOff" class="quiet">قطع پشتیبان خودکار</button></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="./words.js"></script><script src="./game.js"></script><script src="./online.js"></script><script src="./backup.js"></script><script src="./app.js"></script>
+<script src="./sound.js"></script><script src="./words.js"></script><script src="./game.js"></script><script src="./online.js"></script><script src="./backup.js"></script><script src="./app.js"></script>
 </body></html>

@@ -8,3 +8,26 @@ main{max-width:1200px;margin:auto;padding:clamp(14px,3vw,34px)}h1,h2,h3,p{margin
 @media(max-width:750px){.game-grid{grid-template-columns:1fr}.side{grid-template-columns:repeat(2,minmax(0,1fr))}.side #controls{grid-column:1/-1}.field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero-art{width:105px}.hero{min-height:170px;padding:20px}.hero-tags span{font-size:.7rem}.topbar{padding:10px 14px}.brand-icon{width:36px;height:36px}.topbar button{padding:6px 10px}.mode-card{padding:12px}.mode-card.selected{padding:11px}}
 @media(max-width:420px){.hero-art{display:none}.side{grid-template-columns:1fr}.mode-card small{font-size:.76rem}.brand small{display:none}.topbar nav{gap:4px}.mode-grid{gap:7px}.field-grid{gap:8px}}
 @media(prefers-reduced-motion:no-preference){button{transition:background .15s,border-color .15s}button:active{transform:translateY(1px)}}
+/* Team rooms and round feedback */
+.topbar nav{justify-content:flex-end}.topbar nav button{white-space:nowrap}
+.team-lobby{margin:0 0 16px}.team-lobby>p{margin:6px 0 14px}
+#teamChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px}
+.team-choice{display:grid;gap:6px;background:#f5f8fc;border:1px solid var(--line);border-inline-start:5px solid var(--team-color);border-radius:14px;padding:12px}
+.team-choice strong{overflow-wrap:anywhere}.team-choice select{background:#fff}
+.role-banner{border:1px solid #cbd9ed;border-inline-start:5px solid #3267bd;background:#e8f0ff;color:#203e6b;border-radius:14px;padding:10px 15px;font-weight:700}
+.role-banner[data-role=artist]{background:#fff0d4;color:#68430d;border-color:#e4a941}
+.role-banner[data-role=guesser]{background:#dff5e9;color:#12573f;border-color:#078477}
+.role-banner[data-role=spectator]{background:#eee9ff;color:#493475;border-color:#7861bb}
+.role-banner[data-role=idle]{background:#edf1f7;color:#36485f;border-color:#94a3b8}
+.game-header{flex-wrap:wrap}.time-track{height:7px;background:#d7e0eb;border-radius:99px;overflow:hidden;flex:1;min-width:70px;max-width:180px;direction:ltr}
+#timeFill{height:100%;width:100%;background:#078477;border-radius:99px;transition:width .2s linear}
+#timeFill.urgent{background:#d34e69}.team-score-card{border:1px solid var(--line);border-inline-start:4px solid var(--team-color);border-radius:12px;margin:6px 0;padding:5px 10px;background:#f5f8fc}
+.player-row small{white-space:normal}.guess p{font-weight:700;min-height:1.5em;color:#a52a46}
+#guessFeedback[data-good=true]{color:#086f62}.word-box strong{overflow-wrap:anywhere}
+@media(max-width:520px){.topbar{gap:6px}.topbar nav{gap:4px}.topbar nav button{padding:5px 8px;font-size:.78rem}.brand{gap:6px}.brand strong{font-size:.94rem}.game-header .time-track{order:5;max-width:none;flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){#timeFill{transition:none}}
+.phase-steps{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 14px}
+.phase-steps span{flex:1;min-width:95px;text-align:center;padding:8px 10px;border:1px solid #d5dfeb;border-radius:12px;background:#e8edf4;color:#52647a;font-size:.82rem;font-weight:700}
+.phase-steps .current{background:#086f62;border-color:#086f62;color:#fff;box-shadow:0 4px 12px #086f6230}
+#connectionBanner{margin-bottom:12px}
+#controls:empty{display:none}

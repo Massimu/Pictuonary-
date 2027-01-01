@@ -1,7 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const G=require('../game.js'),B=require('../words.js').words,O=require('../online.js'),Backup=require('../backup.js');
-const settings={level:'mixed',category:'all',teams:2,rounds:6,seconds:60};
+const settings={rules:'classic',level:'mixed',category:'all',teams:2,rounds:6,seconds:60};
 const make=()=>G.create([{id:'host',name:'مریم'},{id:'guest',name:'علی'}],settings);
 test('Persian bank has distinct words and all three levels',()=>{
  assert.equal(B.length,368);
@@ -55,4 +55,37 @@ test('private repository name validation',()=>{
  assert.equal(Backup.repoName('https://github.com/me/private.git'),'me/private');
  assert.throws(()=>Backup.repoName('https://evil.example/me/private'));
  assert.throws(()=>new Backup.Backup('me/repo','token','short'));
+});
+test('team rooms rotate teams and artists, restrict guesses and hide words',()=>{
+ const s=G.create(['a','b','c','d'].map(id=>({id,name:id})),{...settings,rules:'teams',rounds:6});
+ assert.equal(G.ready(s),true);
+ const artists=[];
+ for(let i=0;i<6;i++){
+  assert.equal(G.begin(s,B,()=>0),true);artists.push(s.drawer);
+  const artist=s.players.find(p=>p.id===s.drawer);
+  const mate=s.players.find(p=>p.team===artist.team&&p.id!==artist.id);
+  const opponent=s.players.find(p=>p.team!==artist.team);
+  assert.equal(artist.team,i%2);
+  assert.ok(G.view(s,artist.id).word);assert.equal(G.view(s,mate.id).word,null);
+  assert.equal(G.view(s,opponent.id).word,null);
+  assert.equal(G.guess(s,mate.id,s.word.word,1000),false);
+  G.start(s,1000);
+  assert.equal(G.guess(s,opponent.id,s.word.word,2000),false);
+  assert.equal(G.end(s,'manual',opponent.id),true);assert.equal(s.result.winner,null);
+ }
+ assert.deepEqual(artists,['a','b','c','d','a','b']);
+});
+test('team membership and scoring are authoritative',()=>{
+ const s=G.create(['a','b','c','d'].map(id=>({id,name:id})),{...settings,rules:'teams'});
+ assert.equal(G.assignTeam(s,'a',1),true);assert.equal(G.ready(s),false);
+ assert.equal(G.assignTeam(s,'a',9),false);assert.equal(G.assignTeam(s,'a',0),true);
+ assert.equal(G.begin(s,B,()=>0),true);assert.equal(G.assignTeam(s,'a',1),false);
+ G.start(s,1000);assert.equal(G.guess(s,'c',s.word.word,2000),true);
+ assert.deepEqual(s.scores,[1,0]);
+});
+test('disconnected members block team starts and cannot guess',()=>{
+ const s=G.create(['a','b','c','d'].map(id=>({id,name:id})),{...settings,rules:'teams'});
+ s.players[2].connected=false;assert.equal(G.ready(s),false);assert.equal(G.begin(s,B),false);
+ s.players[2].connected=true;G.begin(s,B,()=>0);G.start(s,1000);s.players[2].connected=false;
+ assert.equal(G.guess(s,'c',s.word.word,2000),false);
 });

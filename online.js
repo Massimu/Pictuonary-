@@ -32,7 +32,7 @@ class Room{
   this.ws.onmessage=e=>{this.serial=this.serial.then(()=>this.receive(JSON.parse(e.data))).catch(()=>{})};
   this.ws.onerror=()=>this.onStatus('ارتباط با سرویس اتصال برقرار نشد');
   this.ws.onclose=()=>{if(!this.closed){this.onStatus('اتصال اتاق قطع شد؛ تلاش دوباره');this.retry=setTimeout(()=>this.connect().catch(()=>{}),4000)}};
-  if(!this.host)this.interval=setInterval(()=>this.hello(),5000);
+  if(!this.host){clearInterval(this.interval);this.interval=setInterval(()=>this.hello(),7000)}
  }
  hello(){if(!this.closed&&this.ws?.readyState===WebSocket.OPEN&&!this.peers.get('host')?.connected)this.signal({type:'hello'}).catch(()=>{})}
  async signal(payload){
@@ -90,13 +90,23 @@ class Room{
   const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
   const peer={pc,created:Date.now(),connected:false,channel:null,parts:new Map()};this.peers.set(id,peer);
   pc.onicecandidate=e=>{if(e.candidate)this.signal({type:'ice',to:id,candidate:e.candidate.toJSON()}).catch(()=>{})};
-  pc.onconnectionstatechange=()=>{if(['failed','closed','disconnected'].includes(pc.connectionState)){
-   peer.connected=false;this.onStatus('یکی از اتصال‌ها قطع شد');if(pc.connectionState==='failed'||pc.connectionState==='closed')if(this.peers.get(id)===peer)this.peers.delete(id);
-  }};
+  const drop=()=>{
+   if(this.peers.get(id)!==peer)return;
+   this.peers.delete(id);peer.connected=false;clearTimeout(peer.dropTimer);
+   try{pc.close()}catch{}
+   if(this.closed)return;
+   this.onPeerClose?.(id);this.onStatus('اتصال بازیکن قطع شد');
+   if(!this.host){clearInterval(this.interval);this.interval=setInterval(()=>this.hello(),7000)}
+  };
+  pc.onconnectionstatechange=()=>{
+   if(pc.connectionState==='connected')clearTimeout(peer.dropTimer);
+   if(pc.connectionState==='disconnected')peer.dropTimer=setTimeout(drop,6000);
+   if(pc.connectionState==='failed'||pc.connectionState==='closed')drop();
+  };
   const attach=ch=>{
    peer.channel=ch;
    ch.onopen=()=>{peer.connected=true;clearInterval(this.interval);this.onStatus('بازی آنلاین متصل است');this.onJoin?.(id)};
-   ch.onclose=()=>{peer.connected=false;if(this.peers.get(id)!==peer)return;if(!this.closed){this.onPeerClose?.(id);this.onStatus('اتصال بازیکن قطع شد');if(!this.host){this.peers.delete('host');clearInterval(this.interval);this.interval=setInterval(()=>this.hello(),5000)}}};
+   ch.onclose=drop;
    ch.onmessage=e=>{try{
     if(typeof e.data!=='string'||e.data.length>18000)return;
     const msg=JSON.parse(e.data);

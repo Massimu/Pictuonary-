@@ -4,9 +4,19 @@ A Persian, right-to-left Pictionary-style party game for 2–8 players. The app 
 
 ## Play
 
-Open the published GitHub Pages site. Choose **یک دستگاه** for pass-and-play or **اتاق آنلاین** to create a room. In local play, pass the device to the artist to reveal the word privately, then hide it and start the timer. In online play, share the invitation link privately. Each guest enters a name and connects. The host starts the game and stays connected. The artist sees the word and draws; other players type guesses. The host can pause, skip or award points for an equivalent answer. Easy, medium and hard score 1, 2 and 3 points respectively.
+Choose **یک دستگاه** for pass-and-play or **اتاق آنلاین** to create a room. In online play, share the invitation privately. Each player opens it on their own phone and enters a room nickname. The host stays connected. Nicknames and team assignments remain associated with the same browser tab when it reconnects.
 
-The browser stores the latest host/local game on the current device. Resume from the home screen after a refresh. A recovered online game resumes as a local game. Browser storage can be cleared by the OS.
+### Team rules
+
+Select **تیمی** for team play. Choose two to four teams, with at least two connected players on every team. In the lobby each guest can choose their own team and the host can arrange everyone. Teams alternate drawing turns, with the least-used artist on each team selected first. For four players, choose two teams of two.
+
+During preparation only the artist sees the word. During drawing, only the artist can draw and privately reveal the word. Teammates can guess. Other teams watch the board and countdown, and cannot submit a scoring guess. The first correct teammate scores for their team. The word is revealed to everyone at the end of the round. The host can pause, skip or award a valid teammate for an equivalent answer. Easy, medium and hard score 1, 2 and 3 points. Select **آزاد** to allow all non-artists to guess, including with only two players.
+
+In pass-and-play, hand the device to the named artist to reveal the word, hide it, then hand it to the eligible guessers. Select the player who guessed. The host can adjust teams before starting.
+
+The sound button controls device-local effects. Countdown ticks play from 10 seconds, with a higher pitch near zero. Wrong guesses produce an “اوه اوه اوه!” message and a three-note sound on the guesser's device. Correct answers and turns have distinct sounds. Browsers require a touch or keypress before playing audio.
+
+The latest host/local game is saved on the current device. Reloading the same host tab attempts to reconnect the room using session storage; an active timer is paused on recovery. Guests reopening the same invitation in the same tab reconnect with their saved nickname. Closing tabs or clearing browser storage can lose the session. A saved game can also be resumed locally from the home screen.
 
 ## Online rooms and privacy
 
