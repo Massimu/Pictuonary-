@@ -444,3 +444,5 @@ if(invited&&(!params.has('pub')||!params.has('verify'))){$('joinBtn').disabled=t
 else if(invited){const saved=read('telephone-guest:'+params.get('room'));if(saved?.name){$('joinName').value=saved.name;$('joinForm').requestSubmit()}}
 else recover();
 palette();soundButton();setInterval(tick,250);
+
+if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js?build='+encodeURIComponent(document.querySelector('meta[name=app-build]')?.content||'source'),{updateViaCache:'none'}).catch(()=>{});

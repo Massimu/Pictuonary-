@@ -736,7 +736,7 @@ setInterval(()=>{
  if(mode==='guest'&&guestOnline&&['result','finished'].includes(view?.phase))renderReplay(view);
  updateLiveStatus();
 },1500);
-if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js?build='+encodeURIComponent(document.querySelector('meta[name=app-build]')?.content||'source'),{updateViaCache:'none'}).catch(()=>{});
 const wordPicker=new WordPicker.Picker(PersianWords.words);
 $('pickWord').onclick=()=>{
  const word=wordPicker.next($('pickerLevel').value);if(!word)return;
