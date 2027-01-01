@@ -27,9 +27,9 @@ test('host lobby, guest joins, drawing and scoring render without missing contro
  await ids.get('createForm').onsubmit({preventDefault(){}});
  const run=s=>vm.runInContext(s,context);
  assert.equal(run('state.phase'),'lobby');
- activeRoom.o.onData('guestOne1234567890',{type:'join',name:'علی',auth:'a'.repeat(32)});
- activeRoom.o.onData('guestTwo1234567890',{type:'join',name:'سارا',auth:'b'.repeat(32)});
- activeRoom.o.onData('guestThree123456789',{type:'join',name:'رضا',auth:'c'.repeat(32)});
+ activeRoom.o.onData('guestOne1234567890',{type:'join',name:'علی',auth:'a'.repeat(32),session:'s'.repeat(16),base:0});
+ activeRoom.o.onData('guestTwo1234567890',{type:'join',name:'سارا',auth:'b'.repeat(32),session:'t'.repeat(16),base:0});
+ activeRoom.o.onData('guestThree123456789',{type:'join',name:'رضا',auth:'c'.repeat(32),session:'u'.repeat(16),base:0});
  assert.equal(run('state.players.length'),4);
  assert.equal(run('Game.ready(state)'),true);
  assert.equal(run('state.settings.category'),'classic');
@@ -41,9 +41,24 @@ test('host lobby, guest joins, drawing and scoring render without missing contro
  run("command('ready')");assert.equal(run('state.phase'),'drawing');
  run("drawCommand({kind:'begin',point:[.2,.3],color:'#2563eb',width:.01})");
  assert.equal(run('state.strokes.length'),1);
- activeRoom.o.onData('guestOne1234567890',{type:'guess',text:run('state.word.word')});
+ const action=(n,body)=>({type:'action',session:'s'.repeat(16),n,round:run('state.round'),body});
+ // Out-of-order packets are buffered and retries do not award twice.
+ activeRoom.o.onData('guestOne1234567890',action(2,{type:'guess',text:run('state.word.word')}));
+ assert.equal(run('state.solved.length'),0);
+ activeRoom.o.onData('guestOne1234567890',action(1,{type:'ready'}));
+ activeRoom.o.onData('guestOne1234567890',action(2,{type:'guess',text:run('state.word.word')}));
  assert.equal(run('state.solved.length'),1);
  assert.ok(activeRoom.sent.some(x=>x.msg.type==='reaction'));
  const publicView=run("Game.view(state,'guestOne1234567890')");
  assert.equal(publicView.word,null);assert.ok(publicView.players.every(p=>!('auth' in p)));
+ // A missed drawing revision requests a snapshot; old events cannot corrupt it.
+ run(`mode='guest';self='guestOne1234567890';guestOnline=true;
+  view=Game.view(state,self);view.phase='drawing';view.drawer='host';view.boardRev=2;view.strokes=[];
+  receiveGuest('host',{type:'draw',round:view.round,rev:4,artist:'host',op:{kind:'clear'}});
+ `);
+ assert.equal(run('syncTarget'),4);
+ assert.ok(activeRoom.sent.some(x=>x.msg.type==='sync'));
+ run(`receiveGuest('host',{type:'view',value:{...view,boardRev:4},ack:0,session:actionSession,serverNow:Date.now()})`);
+ assert.equal(run('syncTarget'),0);
+
 });

@@ -112,6 +112,7 @@ class Mqtt{
 class RelayGroup{
  constructor(clients,onReady,onLost,fanout){this.clients=clients;this.onReady=onReady;this.onLost=onLost;this.fanout=fanout;this.started=false;this.online=false;this.closed=false}
  get ready(){return this.clients.some(c=>c.ready)}
+ isReady(id){return this.clients.some(c=>c.brokerId===id&&c.ready)}
  async connect(){
   const attempts=this.clients.map(c=>{
    c.onReady=()=>{if(this.started&&!this.online){this.online=true;this.onReady()}};
@@ -129,6 +130,10 @@ class RelayGroup{
   }
   let sent=false;for(const c of this.clients)if(c.ready)sent=c.publish(topic,payload)||sent;return sent;
  }
+ publishTo(id,topic,payload){
+  const c=this.clients.find(c=>c.brokerId===id&&c.ready);
+  return c?c.publish(topic,payload):this.publish(topic,payload);
+ }
  close(){this.closed=true;for(const c of this.clients)c.close()}
 }
 class Room{
@@ -136,7 +141,7 @@ class Room{
   if(!/^[a-zA-Z0-9_-]{20,50}$/.test(room)||!/^[a-zA-Z0-9_-]{43}$/.test(secret))throw Error('لینک اتاق معتبر نیست');
   Object.assign(this,{room,secret,id,host,identity,publicKeys,brokerId,onData,onStatus,onJoin});
   this.base='pict-lab/'+room;this.peers=new Map();this.parts=new Map();this.incoming=Promise.resolve();this.outgoing=Promise.resolve();
-  this.epoch=token(12);this.seq=0;this.broadcastSeq=0;this.lastBroadcast=0;this.closed=false;this.joined=false;
+  this.epoch=token(12);this.seq=0;this.broadcastSeq=0;this.lastBroadcast=0;this.retiredEpochs=new Set();this.closed=false;this.joined=false;
  }
  async init(){
   this.group=await roomKey(this.secret);
@@ -176,18 +181,19 @@ class Room{
  queue(fn){
   this.outgoing=this.outgoing.then(()=>{if(!this.closed&&this.mqtt?.ready)return fn()}).catch(()=>this.onStatus?.('ارسال پیام بازی ناموفق بود'));
  }
- emit(topic,obj){
+ emit(topic,obj,route){
+  const publish=payload=>route?this.mqtt.publishTo(route,topic,payload):this.mqtt.publish(topic,payload);
   const raw=JSON.stringify(obj);
-  if(raw.length<11000)return this.mqtt.publish(topic,raw);
+  if(raw.length<11000)return publish(raw);
   const id=token(12),n=Math.ceil(raw.length/10000);if(n>200)return false;
-  for(let i=0;i<n;i++)if(!this.mqtt.publish(topic,JSON.stringify({kind:'part',id,i,n,data:raw.slice(i*10000,(i+1)*10000)})))return false;
+  for(let i=0;i<n;i++)if(!publish(JSON.stringify({kind:'part',id,i,n,data:raw.slice(i*10000,(i+1)*10000)})))return false;
   return true;
  }
  send(id,data){
   if(this.closed||!this.mqtt?.ready)return false;
   if(this.host){
    const peer=this.peers.get(id);if(!peer)return false;
-   this.queue(async()=>{const box=await seal(peer.key,{at:Date.now(),epoch:this.epoch,seq:++peer.outSeq,data});this.emit(this.base+'/down/'+id,{kind:'data',box})});
+   this.queue(async()=>{const box=await seal(peer.key,{at:Date.now(),epoch:this.epoch,seq:++peer.outSeq,data});this.emit(this.base+'/down/'+id,{kind:'data',box},peer.route)});
   }else if(id==='host'&&data.type==='join'){
    this.joinData=data;this.hello();
   }else if(id==='host'&&this.joined){
@@ -195,10 +201,10 @@ class Room{
   }else return false;
   return true;
  }
- hello(){
+ hello(keepalive=false){
   if(!this.joinData||!this.mqtt?.ready)return;
   this.queue(async()=>{
-   const box=await seal(this.key,{at:Date.now(),secret:this.secret,data:this.joinData});
+   const box=await seal(this.key,{at:Date.now(),secret:this.secret,data:{...this.joinData,keepalive}});
    this.emit(this.base+'/up',{kind:'hello',id:this.id,pub:this.pub,box});
   });
  }
@@ -230,7 +236,7 @@ class Room{
     let key,p;try{key=await exchange(this.exchangeKey,m.pub);p=await unseal(key,m.box)}catch{return}
     if(p.secret!==this.secret||!Number.isFinite(p.at)||Math.abs(Date.now()-p.at)>60000)return;
     const old=this.peers.get(m.id),same=old?.pub===m.pub;
-    const peer={key,pub:m.pub,last:Date.now(),inSeq:same?old.inSeq:0,outSeq:same?old.outSeq:Date.now()*1000};
+    const peer={key,pub:m.pub,route:brokerId,last:Date.now(),inSeq:same?old.inSeq:0,outSeq:same?old.outSeq:Date.now()*1000};
     this.peers.set(m.id,peer);
     if(this.onData?.(m.id,p.data)===false){if(old)this.peers.set(m.id,old);else this.peers.delete(m.id)}
     return;
@@ -238,11 +244,15 @@ class Room{
    const peer=this.peers.get(m.id);if(m.kind!=='data'||!peer)return;
    let p;try{p=await unseal(peer.key,m.box)}catch{return}
    if(!Number.isFinite(p.at)||Math.abs(Date.now()-p.at)>60000||!Number.isInteger(p.seq)||p.seq<=peer.inSeq)return;
-   peer.inSeq=p.seq;peer.last=Date.now();if(p.data?.type!=='__ping')this.onData?.(m.id,p.data);
+   peer.inSeq=p.seq;peer.last=Date.now();peer.route=brokerId;if(p.data?.type!=='__ping')this.onData?.(m.id,p.data);
   }else if(!this.host&&topic===this.base+'/down/'+this.id&&m.kind==='data'){
    let p;try{p=await unseal(this.key,m.box)}catch{return}
    if(!Number.isFinite(p.at)||Math.abs(Date.now()-p.at)>60000||!Number.isInteger(p.seq)||p.seq<=(this.downSeq||0))return;
-   if(p.epoch&&this.hostEpoch!==p.epoch){this.hostEpoch=p.epoch;this.lastBroadcast=0}
+   if(p.epoch&&this.hostEpoch!==p.epoch){
+    if(this.retiredEpochs.has(p.epoch))return;
+    if(this.hostEpoch)this.retiredEpochs.add(this.hostEpoch);
+    this.hostEpoch=p.epoch;this.lastBroadcast=0;
+   }
    this.downSeq=p.seq;this.lastHost=Date.now();this.joined=true;this.onData?.('host',p.data);
   }else if(!this.host&&topic===this.base+'/broadcast'&&m.kind==='broadcast'){
    let p;try{
@@ -250,12 +260,19 @@ class Room{
     p=await unseal(this.group,m.box);
    }catch{return}
    if(!Number.isFinite(p.at)||Math.abs(Date.now()-p.at)>30000||!Number.isInteger(p.seq))return;
+   if(this.retiredEpochs.has(p.epoch))return;
    if(this.hostEpoch!==p.epoch){
+    if(this.hostEpoch)this.retiredEpochs.add(this.hostEpoch);
     const restarted=this.hostEpoch!=null;
     this.hostEpoch=p.epoch;this.lastBroadcast=0;
     if(restarted){this.joined=false;this.onJoin?.('host')}
    }
-   this.mqtt.preferred=brokerId;
+   // Keep one route for ordered live strokes. Other routes remain available
+   // when the selected connection stops delivering host messages.
+   if(!this.mqtt.preferred||!this.mqtt.isReady(this.mqtt.preferred)||Date.now()-(this.lastPreferred||0)>7000)
+    this.mqtt.preferred=brokerId;
+   if(brokerId!==this.mqtt.preferred)return;
+   this.lastPreferred=Date.now();
    if(p.seq<=this.lastBroadcast)return;
    this.lastBroadcast=p.seq;this.lastHost=Date.now();
    if(p.data?.type!=='pulse'&&this.joined)this.onData?.('host',p.data);
@@ -269,7 +286,11 @@ class Room{
    for(const [id,p] of this.peers)if(now-p.last>20000){this.peers.delete(id);this.onPeerClose?.(id)}
   }else{
    if(this.joined&&now-(this.lastHost||0)>20000){this.joined=false;this.onPeerClose?.('host')}
-   if(this.joined)this.send('host',{type:'__ping'});else this.hello();
+   if(this.joined){
+    this.send('host',{type:'__ping'});
+    // Reannounce periodically so a host that expired this peer can recover it.
+    if(!this.lastHello||now-this.lastHello>12000){this.lastHello=now;this.hello(true)}
+   }else this.hello();
   }
  }
  close(){this.closed=true;clearInterval(this.timer);this.mqtt?.close();this.peers.clear()}

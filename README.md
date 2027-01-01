@@ -18,6 +18,8 @@ Create a new room and share its private invitation link. The creator is the only
 
 The app connects to several independent public MQTT WebSocket test brokers, including a port 443 route. The host sends encrypted messages across reachable routes. Guests prefer a route carrying a verified host heartbeat. Private views use separate ECDH-derived keys, and host broadcasts are signed. Brokers can see connection and topic metadata and ciphertext. Invite links contain the room key and public keys, so share them privately. Public brokers have no uptime guarantee and can rate-limit connections. A dedicated broker would be needed for guaranteed service. If no route is reachable, the app displays a connection error and allows retry.
 
+Live drawing events carry board revisions. Guest actions are acknowledged and retried in order, and missing revisions trigger a fresh private snapshot. The room status shows connection and pending synchronization state. Periodic snapshots repair missed events.
+
 A player identity is stored in browser storage for reconnection. Clearing that storage can prevent reclaiming a seat. Host refresh attempts to recover the room in the same tab and pauses an active round. The host is trusted and can inspect the authoritative game state.
 
 The homepage also includes a standalone word picker for in-person games. Select a difficulty and draw a random word. Words do not repeat within that difficulty until its pool is exhausted.

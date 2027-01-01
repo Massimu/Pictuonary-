@@ -11,7 +11,18 @@
 <nav><button id="soundBtn" class="quiet" aria-pressed="true">🔊 صدا</button><button id="helpBtn" class="quiet">راهنما</button><button id="backupBtn" class="quiet">پشتیبان</button></nav></header>
 <main>
 <section id="home">
-<div class="hero"><span class="eyebrow">بازی گروهی آنلاین</span><h1>بکش، حدس بزن!</h1><p>یک اتاق بسازید، دوستان را دعوت کنید و با گوشی‌های خودتان بازی کنید.</p><div class="hero-tags"><span id="wordCount">بانک واژه فارسی</span><span>تیمی و زنده</span><span>تا ۱۶ نفر</span></div></div>
+<div class="hero">
+<div class="hero-copy"><span class="eyebrow">بازی گروهی آنلاین</span><h1>بکش، حدس بزن!</h1><p>اتاق بسازید، دوستان را دعوت کنید و روی بوم زنده با هم بازی کنید.</p>
+<div class="hero-tags"><span id="wordCount">بانک واژه فارسی</span><span>تیمی و زنده</span><span>تا ۱۶ نفر</span></div></div>
+<svg class="hero-art" viewBox="0 0 270 180" aria-hidden="true">
+ <g transform="rotate(-8 123 90)"><rect x="28" y="23" width="172" height="126" rx="17" fill="#b9a7ff" opacity=".45"/>
+ <rect x="35" y="17" width="172" height="126" rx="17" fill="#fbf8ff"/>
+ <path d="M56 110l34-40 23 25 21-32 48 47" fill="none" stroke="#6747ba" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+ <circle cx="158" cy="48" r="13" fill="#f3b84d"/></g>
+ <g transform="rotate(32 204 103)"><rect x="193" y="46" width="19" height="90" rx="5" fill="#ffcc64"/><path d="M193 136l9 15 10-15" fill="#f5d2ab"/><path d="M199 146l3 5 4-5" fill="#2d2452"/><path d="M193 61h19" stroke="#db8e45" stroke-width="4"/></g>
+ <path d="M21 50l4-8 4 8 8 4-8 4-4 8-4-8-8-4zM232 25l3-6 3 6 6 3-6 3-3 6-3-6-6-3z" fill="#a9eee0"/>
+</svg></div>
+<div class="home-guide" aria-label="روش بازی"><div><b>۱</b><span>اتاق بسازید</span></div><div><b>۲</b><span>دوستان را دعوت کنید</span></div><div><b>۳</b><span>بکشید و حدس بزنید</span></div></div>
 <form id="createForm" class="panel home-form"><span class="eyebrow dark">میزبان</span><h2>ساخت اتاق بازی</h2><label>نام شما<input id="hostName" maxlength="24" required placeholder="نام بازیکن"></label><p class="muted">پس از ساخت اتاق، لینک را بفرستید. تیم‌ها و تنظیمات را در اتاق تعیین می‌کنید.</p><p class="muted">پیام‌های بازی به‌صورت رمزگذاری‌شده از سرویس عمومی اتصال عبور می‌کنند. لینک دعوت را خصوصی نگه دارید.</p><p id="createStatus" class="connection-status" role="status" hidden></p><button id="createButton" class="primary wide">ساخت اتاق</button></form>
 <form id="joinForm" class="panel home-form" hidden><span class="eyebrow dark">دعوت</span><h2>پیوستن به اتاق</h2><label>نام شما<input id="joinName" maxlength="24" required placeholder="نام بازیکن"></label><p class="muted">با پیوستن، پیام‌های رمزگذاری‌شده از سرویس عمومی اتصال عبور می‌کنند.</p><p id="joinStatus" class="connection-status" role="status" hidden></p><button id="joinButton" class="primary wide">پیوستن به بازی</button></form>
 <section class="panel picker" aria-labelledby="pickerTitle">
@@ -22,6 +33,11 @@
 </section>
 <section id="roomArea" hidden>
 <div class="room-head"><div><span class="eyebrow dark" id="phaseLabel"></span><h1 id="roundTitle">اتاق بازی</h1></div><div class="head-actions"><div class="timer" id="timer" aria-label="زمان باقی مانده">۶۰</div><button id="leave" class="quiet">خروج</button></div></div>
+<div id="liveBar" class="live-bar" hidden>
+ <span class="live-indicator"><i></i><strong id="liveState">زنده و همگام</strong></span>
+ <span id="livePlayers"></span><span id="liveRound"></span>
+</div>
+<div id="roundMeter" class="round-meter" hidden aria-hidden="true"><span></span></div>
 <div id="reactionBox" class="reaction" role="status" hidden></div>
 <div id="connectionBanner" class="notice" role="status" hidden>ارتباط قطع شده؛ در حال اتصال دوباره…</div>
 <div id="inviteBox" class="invite" hidden><div><strong>دعوت بازیکنان</strong><small id="relayStatus" role="status">اتصال به سرویس بازی</small><small>لینک را خصوصی بفرستید. هر دارنده لینک می‌تواند درخواست پیوستن بدهد.</small></div><button id="copyInvite" class="primary">کپی لینک</button><details class="invite-details" id="inviteDetails"><summary>نمایش لینک دعوت</summary><input id="inviteLink" readonly dir="ltr" aria-label="لینک دعوت"></details></div>
@@ -65,7 +81,7 @@
 <div class="board-head"><div><span class="eyebrow dark">بوم زنده</span><strong id="artistLabel"></strong></div><button id="expandBoard" class="quiet" aria-pressed="false">⛶ بزرگ‌نمایی</button></div>
 <div id="roleBanner" class="role-banner" aria-live="polite"></div>
 <div id="wordBox" class="panel word-box" aria-live="polite"></div>
-<div class="canvas-wrap"><canvas id="board" width="1200" height="900" aria-label="بوم نقاشی زنده"></canvas><div id="boardHint" class="board-hint">بوم نقاشی</div></div>
+<div class="canvas-wrap"><canvas id="board" width="1200" height="900" aria-label="بوم نقاشی زنده"></canvas><canvas id="preview" width="1200" height="900" aria-hidden="true"></canvas><div id="boardHint" class="board-hint">بوم نقاشی</div></div>
 <div id="tools" class="toolbox" hidden><div class="palette" id="palette" aria-label="رنگ قلم"></div><label class="width-label">اندازه قلم<input id="penWidth" type="range" min="2" max="35" value="8"></label><div class="tool-actions"><button id="eraser" class="quiet" aria-pressed="false">پاک‌کن</button><button id="undo" class="quiet">واگرد</button><button id="clear" class="quiet">پاک کردن</button></div></div>
 <form id="guessForm" class="panel guess" hidden><label>حدس شما<input id="guess" maxlength="120" autocomplete="off" placeholder="پاسخ را بنویسید"></label><button class="primary">ارسال حدس</button><p id="guessFeedback" role="status"></p></form>
 </div>

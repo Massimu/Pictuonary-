@@ -11,7 +11,7 @@ function create(host,settings={}){
  const st={rounds:6,seconds:60,level:'mixed',category:'classic',teams:2,artistBonus:100,...settings};
  return {schema:2,players:[{id:host.id,name:String(host.name).trim().slice(0,24),team:0,connected:true}],settings:st,
   scores:Array(st.teams).fill(0),phase:'lobby',round:0,drawer:null,lastTeam:-1,turnCounts:{},word:null,used:[],
-  strokes:[],deadline:null,remaining:st.seconds,solved:[],correctIds:[],result:null,log:[]};
+  strokes:[],boardRev:0,deadline:null,remaining:st.seconds,solved:[],correctIds:[],result:null,log:[]};
 }
 function counts(s){return Array.from({length:s.settings.teams},(_,i)=>s.players.filter(p=>p.connected&&p.team===i).length)}
 function ready(s){const c=counts(s);return c.length>=2&&c.every(n=>n>=1)}
@@ -48,7 +48,7 @@ function begin(s,bank,random=Math.random){
  do{team=(team+1)%n}while(!s.players.some(p=>p.connected&&p.team===team));
  const candidates=s.players.filter(p=>p.connected&&p.team===team).sort((a,b)=>(s.turnCounts[a.id]||0)-(s.turnCounts[b.id]||0));
  const artist=candidates[0];s.lastTeam=team;s.drawer=artist.id;s.turnCounts[artist.id]=(s.turnCounts[artist.id]||0)+1;
- s.round++;s.word=w;s.used.push(normalize(w.word));s.strokes=[];s.phase='reveal';s.deadline=null;s.remaining=s.settings.seconds;
+ s.round++;s.word=w;s.used.push(normalize(w.word));s.strokes=[];s.boardRev=0;s.phase='reveal';s.deadline=null;s.remaining=s.settings.seconds;
  s.solved=[];s.correctIds=[];s.result=null;return true;
 }
 function start(s,now=Date.now()){if(s.phase!=='reveal')return false;s.phase='drawing';s.deadline=now+s.settings.seconds*1000;return true}
