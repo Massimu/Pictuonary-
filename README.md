@@ -1,4 +1,4 @@
-# نقاشی و حدس
+# نقاشی و حدس · تلفن نقاشی
 
 A Persian online drawing and guessing game for a host and up to 15 guests. The host creates a room, shares its private invitation link, arranges the teams and configures the game in the lobby. Each player joins on their own device with a nickname.
 
@@ -11,6 +11,14 @@ A Persian online drawing and guessing game for a host and up to 15 guests. The h
 - A round ends when every eligible team has solved, time expires or the host ends it. The host can pause, skip and accept equivalent answers manually.
 - The host uses visual team cards and a team counter, then sets rounds, duration, level, category and optional custom words. Classic-style prompts are selected by default. There are 1,344 distinct built-in Persian prompts, including 269 curated classic-style prompts.
 - Correct guesses and final winners receive a random playful Persian message and a chime. Speech uses an available Persian browser voice; the browser may use a speech service. If no Persian voice is available, the text and chime still appear. Sound can be muted per device.
+
+## Drawing Telephone
+
+Choose **تلفن نقاشی** on the homepage or open `telephone.html`. The host creates a new room and shares its invitation privately. Two to sixteen people join on their own devices. The host chooses the stage duration and chain length, then starts the game.
+
+Everyone writes an original prompt at the same time. At each subsequent stage, each player receives only the previous entry in a different chain. Players alternate drawing and describing the drawing. The host can pause or end a stage; missing entries are marked and the next player can continue. With two players, the default is three stages so the chain includes a guess.
+
+The host controls the shared animated reveal, with next, previous, autoplay and chain selection. Opening the full album lets everyone browse any chain. The host can save the entire album as a self-contained HTML file, and guests can save individual chains. Drawings and prompts are private to the assigned player until revealed to the room. Keep the host tab open and connected. The host is trusted and holds the authoritative state.
 
 ## Connectivity
 

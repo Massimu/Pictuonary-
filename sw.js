@@ -1,4 +1,4 @@
-const CACHE='pict-farsi-shell-live',FILES=['./','./index.html','./style.css','./icon.svg','./icon-192.png','./icon-512.png','./manifest.webmanifest','./sound.js','./words-extra.js','./classic.js','./words.js','./game.js','./online.js','./backup.js','./picker.js','./app.js'];
+const CACHE='pict-farsi-shell-phone',FILES=['./','./index.html','./telephone.html','./telephone.css','./telephone.js','./telephone-app.js','./style.css','./icon.svg','./icon-192.png','./icon-512.png','./manifest.webmanifest','./sound.js','./words-extra.js','./classic.js','./words.js','./game.js','./online.js','./backup.js','./picker.js','./app.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('pict-farsi-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

@@ -22,6 +22,10 @@
  <g transform="rotate(32 204 103)"><rect x="193" y="46" width="19" height="90" rx="5" fill="#ffcc64"/><path d="M193 136l9 15 10-15" fill="#f5d2ab"/><path d="M199 146l3 5 4-5" fill="#2d2452"/><path d="M193 61h19" stroke="#db8e45" stroke-width="4"/></g>
  <path d="M21 50l4-8 4 8 8 4-8 4-4 8-4-8-8-4zM232 25l3-6 3 6 6 3-6 3-3 6-3-6-6-3z" fill="#a9eee0"/>
 </svg></div>
+<div class="mode-picker" aria-label="انتخاب بازی">
+<a class="mode-card selected" href="./" aria-current="page"><span class="mode-icon">✎</span><span><strong>نقاشی و حدس</strong><small>یک نقاش، چند حدس‌زن</small></span></a>
+<a class="mode-card" href="./telephone.html"><span class="mode-icon">⇄</span><span><strong>تلفن نقاشی</strong><small>زنجیره متن و تصویر</small></span></a>
+</div>
 <div class="home-guide" aria-label="روش بازی"><div><b>۱</b><span>اتاق بسازید</span></div><div><b>۲</b><span>دوستان را دعوت کنید</span></div><div><b>۳</b><span>بکشید و حدس بزنید</span></div></div>
 <form id="createForm" class="panel home-form"><span class="eyebrow dark">میزبان</span><h2>ساخت اتاق بازی</h2><label>نام شما<input id="hostName" maxlength="24" required placeholder="نام بازیکن"></label><p class="muted">پس از ساخت اتاق، لینک را بفرستید. تیم‌ها و تنظیمات را در اتاق تعیین می‌کنید.</p><p class="muted">پیام‌های بازی به‌صورت رمزگذاری‌شده از سرویس عمومی اتصال عبور می‌کنند. لینک دعوت را خصوصی نگه دارید.</p><p id="createStatus" class="connection-status" role="status" hidden></p><button id="createButton" class="primary wide">ساخت اتاق</button></form>
 <form id="joinForm" class="panel home-form" hidden><span class="eyebrow dark">دعوت</span><h2>پیوستن به اتاق</h2><label>نام شما<input id="joinName" maxlength="24" required placeholder="نام بازیکن"></label><p class="muted">با پیوستن، پیام‌های رمزگذاری‌شده از سرویس عمومی اتصال عبور می‌کنند.</p><p id="joinStatus" class="connection-status" role="status" hidden></p><button id="joinButton" class="primary wide">پیوستن به بازی</button></form>

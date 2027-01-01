@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#282345"><title>تلفن نقاشی</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./telephone.css">
+</head>
+<body>
+<header class="topbar"><a class="brand" href="./"><span class="brand-icon">⇄</span><span><strong>تلفن نقاشی</strong><small>بازی زنجیره‌ای فارسی</small></span></a>
+<nav><a class="quiet back-link" href="./">همه بازی‌ها</a><button id="sound" class="quiet" aria-pressed="true">🔊 صدا</button></nav></header>
+<main>
+<section id="landing">
+<div class="phone-hero"><div><span class="eyebrow">بازی همزمان گروهی</span><h1>تلفن نقاشی</h1><p>یک جمله بنویس، تصویر بکش، حدس بزن و ببین داستان چطور تغییر می‌کند.</p></div>
+<div class="hero-chain" aria-hidden="true"><span>✎</span><b>←</b><span>▧</span><b>←</b><span>؟</span></div></div>
+<div class="phone-modes"><a class="mode-card" href="./"><span class="mode-icon">✎</span><span><strong>نقاشی و حدس</strong><small>رقابت امتیازی</small></span></a>
+<a class="mode-card selected" href="./telephone.html" aria-current="page"><span class="mode-icon">⇄</span><span><strong>تلفن نقاشی</strong><small>داستان‌های زنجیره‌ای</small></span></a></div>
+<div class="phone-home-grid">
+<form id="hostForm" class="panel home-form"><span class="eyebrow dark">میزبان</span><h2>ساخت اتاق تلفن نقاشی</h2>
+<label>نام شما<input id="hostName" maxlength="24" required placeholder="نام بازیکن"></label>
+<p class="muted">لینک خصوصی را برای دوستان بفرستید. هر نفر همزمان یک بخش از هر زنجیره را انجام می‌دهد.</p>
+<p id="hostStatus" class="connection-status" role="status" hidden></p><button class="primary wide" id="hostBtn">ساخت اتاق</button></form>
+<form id="joinForm" class="panel home-form" hidden><span class="eyebrow dark">دعوت</span><h2>ورود به اتاق</h2>
+<label>نام شما<input id="joinName" maxlength="24" required placeholder="نام بازیکن"></label>
+<p id="joinStatus" class="connection-status" role="status" hidden></p><button class="primary wide" id="joinBtn">پیوستن</button></form>
+<section class="panel phone-guide"><h2>روش بازی</h2><ol>
+<li><b>۱</b><span>همه یک جمله کوتاه می‌نویسند.</span></li>
+<li><b>۲</b><span>نفر بعد جمله را به تصویر تبدیل می‌کند.</span></li>
+<li><b>۳</b><span>نفر بعد فقط تصویر را حدس می‌زند.</span></li>
+<li><b>۴</b><span>زنجیره ادامه می‌یابد و در پایان همه داستان‌ها را می‌بینند.</span></li>
+</ol></section></div></section>
+<section id="room" hidden>
+<div class="room-head"><div><span id="phase" class="eyebrow dark">اتاق</span><h1 id="title">تلفن نقاشی</h1></div><div class="head-actions"><div id="clock" class="timer" hidden></div><button id="leave" class="quiet">خروج</button></div></div>
+<div class="live-bar"><span class="live-indicator"><i></i><strong id="connection">در حال اتصال</strong></span><span id="presence"></span><span id="progressText"></span></div>
+<div id="timeBar" class="round-meter" hidden><span></span></div>
+<div id="invite" class="invite" hidden><div><strong>دعوت دوستان</strong><small>لینک را خصوصی بفرستید.</small></div><button id="copy" class="primary">کپی لینک</button><details class="invite-details"><summary>نمایش لینک</summary><input id="link" dir="ltr" readonly></details></div>
+<section id="lobby" class="phone-lobby" hidden>
+<div class="panel"><span class="eyebrow dark">بازیکنان</span><h2>اتاق انتظار</h2><p class="muted">پس از ورود دوستان، میزبان بازی را آغاز می‌کند.</p><div id="roster" class="roster"></div></div>
+<div class="panel settings-panel"><span class="eyebrow dark">تنظیمات میزبان</span><h2>قوانین زنجیره</h2>
+<label>زمان هر مرحله<select id="duration"><option value="30">۳۰ ثانیه</option><option value="60">۶۰ ثانیه</option><option value="90" selected>۹۰ ثانیه</option><option value="120">۲ دقیقه</option><option value="180">۳ دقیقه</option><option value="300">۵ دقیقه</option></select></label>
+<label>تعداد مراحل هر زنجیره<select id="steps"></select></label><p class="muted">هر بازیکن در هر مرحله یک متن یا تصویر متفاوت دریافت می‌کند.</p>
+<button id="start" class="primary wide">شروع زنجیره‌ها</button></div></section>
+<section id="play" hidden>
+<div class="step-heading"><div><span id="stepLabel" class="eyebrow dark"></span><h2 id="taskTitle"></h2></div><span id="taskBadge" class="task-badge"></span></div>
+<div class="task-layout"><div class="panel task-panel">
+<div id="reference" class="reference" hidden></div>
+<form id="textForm" hidden><label><span id="textLabel">متن شما</span><textarea id="textInput" maxlength="180" rows="3" placeholder="یک جمله کوتاه بنویسید…"></textarea></label><div class="text-meta"><span id="charCount">۰ / ۱۸۰</span><button type="button" class="quiet" id="idea">پیشنهاد واژه</button></div></form>
+<div id="drawArea" hidden><div class="phone-canvas"><canvas id="canvas" width="1000" height="750" aria-label="بوم نقاشی"></canvas></div>
+<div id="palette" class="palette"></div><label class="width-label">اندازه قلم<input id="width" type="range" min="2" max="24" value="8"></label>
+<div class="tool-actions"><button id="erase" class="quiet" aria-pressed="false">پاک‌کن</button><button id="undo" class="quiet">واگرد</button><button id="clear" class="quiet">پاک کردن</button></div></div>
+<button id="submit" class="primary wide">ثبت و ارسال</button>
+</div><aside class="panel"><h2>پیشرفت گروه</h2><div id="progressList" class="progress-list"></div></aside></div>
+<div id="waiting" class="panel wait-panel" hidden><h2>ثبت شد ✓</h2><p>منتظر بقیه بازیکنان بمانید. مرحله بعد خودکار آغاز می‌شود.</p></div>
+<div id="hostPlay" class="host-controls" hidden><button id="pause" class="quiet">توقف زمان</button><button id="skip" class="quiet">پایان مرحله</button></div>
+</section>
+<section id="reveal" hidden>
+<div class="reveal-heading"><div><span class="eyebrow dark">آلبوم گروهی</span><h2>داستان چطور تغییر کرد؟</h2></div><button id="export" class="quiet" hidden>ذخیره آلبوم</button></div>
+<div id="revealControls" class="panel reveal-controls" hidden><label>انتخاب زنجیره<select id="chainSelect"></select></label>
+<div class="tool-actions"><button id="prev" class="quiet">قبلی</button><button id="auto" class="primary">پخش خودکار</button><button id="next" class="quiet">بعدی</button></div>
+<div class="tool-actions"><button id="unlockAlbum" class="quiet">باز کردن کل آلبوم</button><button id="restart" class="quiet">بازی دوباره</button></div></div>
+<div id="revealLabel" class="muted"></div><div id="path" class="reveal-path"></div>
+<div id="albumPicker" class="panel" hidden><label>مرور زنجیره‌ها<select id="localChain"></select></label></div>
+</section>
+</section>
+</main>
+<footer>تلفن نقاشی · بازی گروهی فارسی</footer>
+<div id="toast" role="status"></div>
+<script src="./sound.js"></script><script src="./online.js"></script><script src="./telephone.js"></script><script src="./words-extra.js"></script><script src="./classic.js"></script><script src="./words.js"></script><script src="./telephone-app.js"></script>
+</body></html>
