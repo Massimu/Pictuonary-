@@ -24,7 +24,7 @@ jobs:
         run: |
           mkdir _site
           cp index.html style.css *.js *.svg *.png manifest.webmanifest _site/
-          node -e "const fs=require('fs'),c=require('crypto');const h=c.createHash('sha256');for(const f of fs.readdirSync('_site').sort())h.update(fs.readFileSync('_site/'+f));const p='_site/sw.js';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace('pict-farsi-shell-1','pict-farsi-shell-'+h.digest('hex').slice(0,12)))"
+          node -e "const fs=require('fs'),c=require('crypto');const h=c.createHash('sha256');for(const f of fs.readdirSync('_site').sort())h.update(fs.readFileSync('_site/'+f));const p='_site/sw.js';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace('pict-farsi-shell-relay','pict-farsi-shell-'+h.digest('hex').slice(0,12)))"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

@@ -52,3 +52,9 @@ footer{text-align:center;color:var(--muted);font-size:.8rem;padding:16px}
 .board-stage .word-box{box-shadow:none;padding:10px 14px}
 .board-stage .guess{box-shadow:none;padding:10px 14px;background:#f4f8fc}
 @media(min-width:700px){.board-stage .guess{grid-template-columns:1fr auto;align-items:end}.board-stage .guess p{grid-column:1/-1}}
+
+.picker{max-width:680px;margin:18px auto;display:grid;gap:12px;border-top:4px solid #3267bd}
+.picker-actions{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+.picker-actions label{flex:1;min-width:120px}.picker-actions button{min-height:44px}
+.picked{background:#e8efff;border:1px solid #c7d7f3;border-radius:14px;padding:14px;color:#213e70;min-height:65px;display:grid;align-content:center}
+.picked strong{font-size:clamp(1.5rem,5vw,2.4rem);line-height:1.6}.picked small{color:#40577a}

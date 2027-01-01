@@ -1,5 +1,5 @@
-/* Encrypted signaling over ntfy; game data travels over WebRTC data channels.
-   The invite fragment is a capability. Never send GitHub credentials here. */
+/* Encrypted room relay over MQTT/WebSocket. The public broker sees ciphertext
+   and topic metadata only. No WebRTC or cross-site HTTP publishing is needed. */
 (function(root){
 'use strict';
 const enc=new TextEncoder(),dec=new TextDecoder();
@@ -20,123 +20,224 @@ async function derive(password,salt){
  const base=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveKey']);
  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
+const url64=b=>b64(new Uint8Array(b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const ecdh={name:'ECDH',namedCurve:'P-256'},ecdsa={name:'ECDSA',namedCurve:'P-256'},signAlg={name:'ECDSA',hash:'SHA-256'};
+async function createIdentity(){
+ const x=await crypto.subtle.generateKey(ecdh,true,['deriveKey']),s=await crypto.subtle.generateKey(ecdsa,true,['sign','verify']);
+ return {pub:url64(await crypto.subtle.exportKey('raw',x.publicKey)),verify:url64(await crypto.subtle.exportKey('raw',s.publicKey)),
+  exchange:await crypto.subtle.exportKey('jwk',x.privateKey),sign:await crypto.subtle.exportKey('jwk',s.privateKey)};
+}
+async function exchange(privateKey,publicBytes){
+ const pub=await crypto.subtle.importKey('raw',unb64(publicBytes),ecdh,false,[]);
+ return crypto.subtle.deriveKey({name:'ECDH',public:pub},privateKey,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+// MQTT 3.1.1 framing, QoS 0 subscriptions and publications.
+const joinBytes=(...parts)=>{const a=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let i=0;for(const p of parts){a.set(p,i);i+=p.length}return a};
+const utf=s=>{const b=enc.encode(s);if(b.length>65535)throw Error('متن پیام بیش از حد طولانی است');return joinBytes(Uint8Array.of(b.length>>8,b.length&255),b)};
+function packet(type,body){
+ let n=body.length;const len=[];do{let b=n%128;n=Math.floor(n/128);if(n)b|=128;len.push(b)}while(n);
+ return joinBytes(Uint8Array.of(type,...len),body);
+}
+class Mqtt{
+ constructor(topics,onMessage,onReady,onLost,onStatus){
+  Object.assign(this,{topics,onMessage,onReady,onLost,onStatus});this.client='pg'+token(12).slice(0,20);
+  this.ready=false;this.closed=false;this.buf=new Uint8Array();this.retry=0;this.delay=1000;
+ }
+ connect(){
+  if(this.closed)return Promise.reject(Error('اتصال بسته است'));
+  return new Promise((resolve,reject)=>{
+   let settled=false,ws;
+   const fail=e=>{if(!settled){settled=true;clearTimeout(timeout);reject(e)}};
+   const timeout=setTimeout(()=>{fail(Error('زمان اتصال به سرویس بازی تمام شد'));try{ws?.close()}catch{}},25000);
+   try{ws=new WebSocket('wss://broker.emqx.io:8084/mqtt','mqtt');this.ws=ws;ws.binaryType='arraybuffer'}
+   catch(e){fail(e);return}
+   ws.onopen=()=>ws.send(packet(0x10,joinBytes(utf('MQTT'),Uint8Array.of(4,2,0,30),utf(this.client))));
+   ws.onmessage=e=>{
+    if(ws!==this.ws)return;
+    try{
+     this.buf=joinBytes(this.buf,new Uint8Array(e.data));
+     while(this.buf.length>=2){
+      let rem=0,mul=1,i=1,b;
+      do{if(i>=this.buf.length)return;b=this.buf[i++];rem+=(b&127)*mul;mul*=128;if(i>5)throw Error('MQTT packet')}while(b&128);
+      if(rem>2000000)throw Error('MQTT packet too large');
+      if(this.buf.length<i+rem)return;
+      const type=this.buf[0]>>4,body=this.buf.slice(i,i+rem);this.buf=this.buf.slice(i+rem);
+      if(type===2){
+       if(body.length<2||body[1]!==0)throw Error('MQTT connection refused');
+       ws.send(packet(0x82,joinBytes(Uint8Array.of(0,1),...this.topics.map(t=>joinBytes(utf(t),Uint8Array.of(0))))));
+      }else if(type===9){
+       if(body.length<3||body.slice(2).some(x=>x===128))throw Error('MQTT subscription refused');
+       this.ready=true;this.delay=1000;clearTimeout(timeout);
+       if(!settled){settled=true;resolve()}
+       clearInterval(this.keep);this.keep=setInterval(()=>{if(this.ready&&ws.readyState===1)ws.send(Uint8Array.of(0xc0,0))},15000);
+       this.onReady();
+      }else if(type===3){
+       if(body.length<2)continue;
+       const n=(body[0]<<8)|body[1];if(n+2>body.length)continue;
+       const topic=dec.decode(body.slice(2,n+2));this.onMessage(topic,dec.decode(body.slice(n+2)));
+      }
+     }
+    }catch(err){fail(err);ws.close()}
+   };
+   ws.onerror=()=>{fail(Error('سرویس اتصال بازی در دسترس نیست'))};
+   ws.onclose=()=>{
+    if(ws!==this.ws)return;
+    this.buf=new Uint8Array();clearInterval(this.keep);
+    const was=this.ready;this.ready=false;fail(Error('اتصال سرویس بازی قطع شد'));
+    if(was)this.onLost();
+    if(!this.closed)this.schedule();
+   };
+  });
+ }
+ schedule(){
+  clearTimeout(this.retry);if(this.closed)return;
+  this.retry=setTimeout(()=>{this.connect().catch(()=>this.schedule())},this.delay);
+  this.delay=Math.min(10000,this.delay*2);
+ }
+ publish(topic,payload){
+  if(!this.ready||this.ws?.readyState!==1||this.ws.bufferedAmount>4000000)return false;
+  this.ws.send(packet(0x30,joinBytes(utf(topic),enc.encode(payload))));return true;
+ }
+ close(){this.closed=true;this.ready=false;clearInterval(this.keep);clearTimeout(this.retry);try{this.ws?.close()}catch{}}
+}
 class Room{
- constructor({room,secret,id,host,onData,onStatus,onJoin}){
+ constructor({room,secret,id,host,identity,publicKeys,onData,onStatus,onJoin}){
   if(!/^[a-zA-Z0-9_-]{20,50}$/.test(room)||!/^[a-zA-Z0-9_-]{43}$/.test(secret))throw Error('لینک اتاق معتبر نیست');
-  Object.assign(this,{room,secret,id,host,onData,onStatus,onJoin});this.peers=new Map();this.closed=false;this.pending=new Map();this.serial=Promise.resolve();this.key=roomKey(secret);
+  Object.assign(this,{room,secret,id,host,identity,publicKeys,onData,onStatus,onJoin});
+  this.base='pict-lab/'+room;this.peers=new Map();this.parts=new Map();this.incoming=Promise.resolve();this.outgoing=Promise.resolve();
+  this.epoch=token(12);this.seq=0;this.broadcastSeq=0;this.lastBroadcast=0;this.closed=false;this.joined=false;
+ }
+ async init(){
+  this.group=await roomKey(this.secret);
+  if(this.host){
+   this.exchangeKey=await crypto.subtle.importKey('jwk',this.identity.exchange,ecdh,false,['deriveKey']);
+   this.signKey=await crypto.subtle.importKey('jwk',this.identity.sign,ecdsa,false,['sign']);
+  }else{
+   if(!this.publicKeys?.pub||!this.publicKeys?.verify)throw Error('لینک قدیمی است؛ میزبان باید لینک تازه بفرستد');
+   const pair=await crypto.subtle.generateKey(ecdh,true,['deriveKey']);
+   this.pub=url64(await crypto.subtle.exportKey('raw',pair.publicKey));
+   this.key=await exchange(pair.privateKey,this.publicKeys.pub);
+   this.verifyKey=await crypto.subtle.importKey('raw',unb64(this.publicKeys.verify),ecdsa,false,['verify']);
+  }
  }
  async connect(){
-  await this.key;
-  this.ws=new WebSocket('wss://ntfy.sh/pict-'+this.room+'/ws');
-  this.ws.onopen=()=>{this.onStatus('اتصال اتاق برقرار شد');if(!this.host)this.hello()};
-  this.ws.onmessage=e=>{this.serial=this.serial.then(()=>this.receive(JSON.parse(e.data))).catch(()=>{})};
-  this.ws.onerror=()=>this.onStatus('ارتباط با سرویس اتصال برقرار نشد');
-  this.ws.onclose=()=>{if(!this.closed){this.onStatus('اتصال اتاق قطع شد؛ تلاش دوباره');this.retry=setTimeout(()=>this.connect().catch(()=>{}),4000)}};
-  if(!this.host){clearInterval(this.interval);this.interval=setInterval(()=>this.hello(),7000)}
+  await this.init();
+  const topics=this.host?[this.base+'/up']:[this.base+'/down/'+this.id,this.base+'/broadcast'];
+  this.mqtt=new Mqtt(topics,(t,p)=>{this.incoming=this.incoming.then(()=>this.receive(t,p)).catch(()=>{})},
+   ()=>this.ready(),()=>this.lost(),t=>this.onStatus?.(t));
+  await this.mqtt.connect();
+  this.timer=setInterval(()=>this.heartbeat(),4000);
  }
- hello(){if(!this.closed&&this.ws?.readyState===WebSocket.OPEN&&!this.peers.get('host')?.connected)this.signal({type:'hello'}).catch(()=>{})}
- async signal(payload){
-  if(this.closed)return;
-  const raw=JSON.stringify(payload);
-  const post=async obj=>{
-   const message=await seal(await this.key,{...obj,from:this.id,at:Date.now()});
-   const r=await fetch('https://ntfy.sh/pict-'+this.room,{method:'POST',headers:{'Content-Type':'text/plain'},body:message});
-   if(!r.ok)throw Error('ارسال پیام اتصال ناموفق بود');
-  };
-  if(raw.length<1500)return post(payload);
-  const id=token(12),total=Math.ceil(raw.length/1400);
-  if(total>30)throw Error('پیام اتصال بیش از حد بزرگ است');
-  for(let index=0;index<total;index++)await post({type:'fragment',id,index,total,data:raw.slice(index*1400,(index+1)*1400)});
+ ready(){
+  this.onStatus?.('سرویس اتصال بازی آماده است');
+  if(this.host){this.epoch=token(12);this.broadcastSeq=0;this.broadcast({type:'pulse'})}
+  else this.onJoin?.('host');
  }
- async receive(m){
-  if(m.event!=='message'||typeof m.message!=='string')return;
-  let p;try{p=await unseal(await this.key,m.message)}catch{return}
-  if(!p||p.from===this.id||!Number.isFinite(p.at)||Math.abs(Date.now()-p.at)>120000)return;
-  if(p.type==='fragment'){
-   if(!this.fragments)this.fragments=new Map();
-   if(!/^[a-zA-Z0-9_-]{16}$/.test(p.id)||!Number.isInteger(p.total)||p.total<1||p.total>30||!Number.isInteger(p.index)||p.index<0||p.index>=p.total||typeof p.data!=='string'||p.data.length>1400)return;
-   const id=p.from+':'+p.id;let f=this.fragments.get(id);
-   if(!f){if(this.fragments.size>=30)return;f={parts:Array(p.total).fill(null),at:Date.now()};this.fragments.set(id,f)}
-   if(f.parts.length!==p.total)return;f.parts[p.index]=p.data;
-   for(const [k,v] of this.fragments)if(Date.now()-v.at>30000)this.fragments.delete(k);
-   if(!f.parts.every(x=>x!==null))return;
-   this.fragments.delete(id);try{p={...JSON.parse(f.parts.join('')),from:p.from,at:p.at}}catch{return}
-  }
-  await this.process(p);
+ lost(){
+  this.onStatus?.('ارتباط قطع شد؛ اتصال دوباره در حال انجام است');
+  if(this.host){for(const id of this.peers.keys())this.onPeerClose?.(id);this.peers.clear()}
+  else {this.joined=false;this.onPeerClose?.('host')}
  }
- async process(p){
-  if(this.host&&p.type==='hello'){
-   if(!/^[a-zA-Z0-9_-]{16,50}$/.test(p.from))return;
-   const old=this.peers.get(p.from);if(old?.connected||old&&Date.now()-old.created<15000)return;
-   if(this.peers.size>=15&&!old)return;
-   old?.pc.close();await this.makePeer(p.from,true);return;
-  }
-  if(p.to!==this.id||(!this.host&&p.from!=='host')||this.host&&!this.peers.has(p.from))return;
-  if(p.type==='offer'&&!this.host){
-   this.peers.get('host')?.pc.close();const peer=await this.makePeer('host',false);
-   await peer.pc.setRemoteDescription(p.sdp);await this.flush('host');
-   const answer=await peer.pc.createAnswer();await peer.pc.setLocalDescription(answer);
-   await this.signal({type:'answer',to:'host',sdp:peer.pc.localDescription});return;
-  }
-  const peer=this.peers.get(p.from);
-  if(p.type==='answer'&&peer&&peer.pc.signalingState==='have-local-offer'){await peer.pc.setRemoteDescription(p.sdp);await this.flush(p.from)}
-  if(p.type==='ice'){
-   if(peer?.pc.remoteDescription)await peer.pc.addIceCandidate(p.candidate).catch(()=>{});
-   else{const a=this.pending.get(p.from)||[];if(a.length<100)a.push(p.candidate);this.pending.set(p.from,a)}
-  }
+ queue(fn){
+  this.outgoing=this.outgoing.then(()=>{if(!this.closed&&this.mqtt?.ready)return fn()}).catch(()=>this.onStatus?.('ارسال پیام بازی ناموفق بود'));
  }
- async flush(id){const peer=this.peers.get(id);for(const c of this.pending.get(id)||[])await peer.pc.addIceCandidate(c).catch(()=>{});this.pending.delete(id)}
- async makePeer(id,initiator){
-  const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
-  const peer={pc,created:Date.now(),connected:false,channel:null,parts:new Map()};this.peers.set(id,peer);
-  pc.onicecandidate=e=>{if(e.candidate)this.signal({type:'ice',to:id,candidate:e.candidate.toJSON()}).catch(()=>{})};
-  const drop=()=>{
-   if(this.peers.get(id)!==peer)return;
-   this.peers.delete(id);peer.connected=false;clearTimeout(peer.dropTimer);
-   try{pc.close()}catch{}
-   if(this.closed)return;
-   this.onPeerClose?.(id);this.onStatus('اتصال بازیکن قطع شد');
-   if(!this.host){clearInterval(this.interval);this.interval=setInterval(()=>this.hello(),7000)}
-  };
-  pc.onconnectionstatechange=()=>{
-   if(pc.connectionState==='connected')clearTimeout(peer.dropTimer);
-   if(pc.connectionState==='disconnected')peer.dropTimer=setTimeout(drop,6000);
-   if(pc.connectionState==='failed'||pc.connectionState==='closed')drop();
-  };
-  const attach=ch=>{
-   peer.channel=ch;
-   ch.onopen=()=>{peer.connected=true;clearInterval(this.interval);this.onStatus('بازی آنلاین متصل است');this.onJoin?.(id)};
-   ch.onclose=drop;
-   ch.onmessage=e=>{try{
-    if(typeof e.data!=='string'||e.data.length>18000)return;
-    const msg=JSON.parse(e.data);
-    if(msg.chunk){
-     const {id,index,total,data}=msg.chunk;if(typeof id!=='string'||total<1||total>100||index<0||index>=total||typeof data!=='string'||data.length>12000)return;
-     let p=peer.parts.get(id);if(!p){if(peer.parts.size>5)return;p={parts:Array(total).fill(null),at:Date.now()};peer.parts.set(id,p)}
-     if(p.parts.length!==total)return;p.parts[index]=data;
-     if(p.parts.every(x=>x!==null)){peer.parts.delete(id);this.onData(id,JSON.parse(p.parts.join('')))}
-     for(const [k,v] of peer.parts)if(Date.now()-v.at>30000)peer.parts.delete(k);
-    }else this.onData(id,msg);
-   }catch{}};
-  };
-  if(initiator){
-   attach(pc.createDataChannel('game',{ordered:true}));
-   await pc.setLocalDescription(await pc.createOffer());
-   await this.signal({type:'offer',to:id,sdp:pc.localDescription});
-  }else pc.ondatachannel=e=>attach(e.channel);
-  return peer;
- }
- send(id,obj){
-  const ch=this.peers.get(id)?.channel;if(ch?.readyState!=='open')return false;
-  const s=JSON.stringify(obj);
-  if(s.length>1000000||ch.bufferedAmount>2000000)return false;
-  if(s.length<12000){ch.send(s);return true}
-  const idPart=token(8),total=Math.ceil(s.length/12000);
-  for(let i=0;i<total;i++)ch.send(JSON.stringify({chunk:{id:idPart,index:i,total,data:s.slice(i*12000,(i+1)*12000)}}));
+ emit(topic,obj){
+  const raw=JSON.stringify(obj);
+  if(raw.length<11000)return this.mqtt.publish(topic,raw);
+  const id=token(12),n=Math.ceil(raw.length/10000);if(n>200)return false;
+  for(let i=0;i<n;i++)if(!this.mqtt.publish(topic,JSON.stringify({kind:'part',id,i,n,data:raw.slice(i*10000,(i+1)*10000)})))return false;
   return true;
  }
- close(){this.closed=true;clearInterval(this.interval);clearTimeout(this.retry);this.ws?.close();for(const p of this.peers.values())p.pc.close();this.peers.clear()}
+ send(id,data){
+  if(this.closed||!this.mqtt?.ready)return false;
+  if(this.host){
+   const peer=this.peers.get(id);if(!peer)return false;
+   this.queue(async()=>{const box=await seal(peer.key,{at:Date.now(),epoch:this.epoch,seq:++peer.outSeq,data});this.emit(this.base+'/down/'+id,{kind:'data',box})});
+  }else if(id==='host'&&data.type==='join'){
+   this.joinData=data;this.hello();
+  }else if(id==='host'&&this.joined){
+   this.queue(async()=>{const box=await seal(this.key,{at:Date.now(),seq:++this.seq,data});this.emit(this.base+'/up',{kind:'data',id:this.id,box})});
+  }else return false;
+  return true;
+ }
+ hello(){
+  if(!this.joinData||!this.mqtt?.ready)return;
+  this.queue(async()=>{
+   const box=await seal(this.key,{at:Date.now(),secret:this.secret,data:this.joinData});
+   this.emit(this.base+'/up',{kind:'hello',id:this.id,pub:this.pub,box});
+  });
+ }
+ broadcast(data){
+  if(!this.host||this.closed||!this.mqtt?.ready)return false;
+  this.queue(async()=>{
+   const box=await seal(this.group,{at:Date.now(),epoch:this.epoch,seq:++this.broadcastSeq,data});
+   const sig=url64(await crypto.subtle.sign(signAlg,this.signKey,enc.encode(box)));
+   this.emit(this.base+'/broadcast',{kind:'broadcast',box,sig});
+  });return true;
+ }
+ async receive(topic,raw){
+  let m;try{m=JSON.parse(raw)}catch{return}
+  if(!m||typeof m!=='object')return;
+  if(m.kind==='part'){
+   if(!/^[\w-]{16}$/.test(m.id)||!Number.isInteger(m.i)||!Number.isInteger(m.n)||m.n<1||m.n>200||m.i<0||m.i>=m.n||typeof m.data!=='string'||m.data.length>10000)return;
+   const k=topic+':'+m.id;let p=this.parts.get(k);
+   if(!p){if(this.parts.size>=40)return;p={chunks:Array(m.n).fill(null),at:Date.now()};this.parts.set(k,p)}
+   if(p.chunks.length!==m.n)return;p.chunks[m.i]=m.data;
+   for(const [key,v] of this.parts)if(Date.now()-v.at>30000)this.parts.delete(key);
+   if(!p.chunks.every(x=>x!==null))return;
+   this.parts.delete(k);try{m=JSON.parse(p.chunks.join(''))}catch{return}
+  }
+  if(this.host&&topic===this.base+'/up'){
+   if(!/^[a-zA-Z0-9_-]{16,50}$/.test(m.id||''))return;
+   if(m.kind==='hello'){
+    if(typeof m.pub!=='string'||m.pub.length>100||typeof m.box!=='string')return;
+    if(!this.peers.has(m.id)&&this.peers.size>=15)return;
+    let key,p;try{key=await exchange(this.exchangeKey,m.pub);p=await unseal(key,m.box)}catch{return}
+    if(p.secret!==this.secret||!Number.isFinite(p.at)||Math.abs(Date.now()-p.at)>60000)return;
+    const old=this.peers.get(m.id),same=old?.pub===m.pub;
+    const peer={key,pub:m.pub,last:Date.now(),inSeq:same?old.inSeq:0,outSeq:same?old.outSeq:Date.now()*1000};
+    this.peers.set(m.id,peer);
+    if(this.onData?.(m.id,p.data)===false){if(old)this.peers.set(m.id,old);else this.peers.delete(m.id)}
+    return;
+   }
+   const peer=this.peers.get(m.id);if(m.kind!=='data'||!peer)return;
+   let p;try{p=await unseal(peer.key,m.box)}catch{return}
+   if(!Number.isFinite(p.at)||Math.abs(Date.now()-p.at)>60000||!Number.isInteger(p.seq)||p.seq<=peer.inSeq)return;
+   peer.inSeq=p.seq;peer.last=Date.now();if(p.data?.type!=='__ping')this.onData?.(m.id,p.data);
+  }else if(!this.host&&topic===this.base+'/down/'+this.id&&m.kind==='data'){
+   let p;try{p=await unseal(this.key,m.box)}catch{return}
+   if(!Number.isFinite(p.at)||Math.abs(Date.now()-p.at)>60000||!Number.isInteger(p.seq)||p.seq<=(this.downSeq||0))return;
+   if(p.epoch&&this.hostEpoch!==p.epoch){this.hostEpoch=p.epoch;this.lastBroadcast=0}
+   this.downSeq=p.seq;this.lastHost=Date.now();this.joined=true;this.onData?.('host',p.data);
+  }else if(!this.host&&topic===this.base+'/broadcast'&&m.kind==='broadcast'){
+   let p;try{
+    if(!await crypto.subtle.verify(signAlg,this.verifyKey,unb64(m.sig),enc.encode(m.box)))return;
+    p=await unseal(this.group,m.box);
+   }catch{return}
+   if(!Number.isFinite(p.at)||Math.abs(Date.now()-p.at)>30000||!Number.isInteger(p.seq))return;
+   if(this.hostEpoch!==p.epoch){
+    const restarted=this.hostEpoch!=null;
+    this.hostEpoch=p.epoch;this.lastBroadcast=0;
+    if(restarted){this.joined=false;this.onJoin?.('host')}
+   }
+   if(p.seq<=this.lastBroadcast)return;
+   this.lastBroadcast=p.seq;this.lastHost=Date.now();
+   if(p.data?.type!=='pulse'&&this.joined)this.onData?.('host',p.data);
+  }
+ }
+ heartbeat(){
+  if(!this.mqtt?.ready)return;
+  const now=Date.now();
+  if(this.host){
+   this.broadcast({type:'pulse'});
+   for(const [id,p] of this.peers)if(now-p.last>20000){this.peers.delete(id);this.onPeerClose?.(id)}
+  }else{
+   if(this.joined&&now-(this.lastHost||0)>20000){this.joined=false;this.onPeerClose?.('host')}
+   if(this.joined)this.send('host',{type:'__ping'});else this.hello();
+  }
+ }
+ close(){this.closed=true;clearInterval(this.timer);this.mqtt?.close();this.peers.clear()}
 }
-const api={b64,unb64,token,random,seal,unseal,derive,roomKey,Room};
+const api={b64,unb64,token,random,seal,unseal,derive,roomKey,createIdentity,Room,Mqtt};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Online=api;
 })(globalThis);

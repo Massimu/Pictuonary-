@@ -44,7 +44,7 @@ function broadcast(){
 }
 function changed(){if(mode==='host'){save();broadcast()}render()}
 function sendDraw(op,artist='host',seq=null){
- if(mode==='host')for(const p of state.players)if(p.id!=='host'&&p.connected&&authenticated.has(p.id))room?.send(p.id,{type:'draw',op,artist,seq});
+ if(mode==='host')room?.broadcast({type:'draw',op,artist,seq});
  requestPaint();
 }
 function closeRoom(){room?.close();room=null}
@@ -55,10 +55,10 @@ function reset(){
  if(isInvite){location.href=location.pathname;return}
  $('roomArea').hidden=true;$('home').hidden=false;window.scrollTo(0,0);
 }
-function inviteUrl(id,key){const u=new URL(location.href);u.hash=new URLSearchParams({room:id,key}).toString();return u.href}
-async function openHost(id,key){
- invite=inviteUrl(id,key);
- room=new Online.Room({room:id,secret:key,id:'host',host:true,onData:receiveHost,onStatus:toast});
+function inviteUrl(id,key,identity){const u=new URL(location.href);u.search='';u.hash=new URLSearchParams({room:id,key,pub:identity.pub,verify:identity.verify}).toString();return u.href}
+async function openHost(id,key,identity){
+ invite=inviteUrl(id,key,identity);
+ room=new Online.Room({room:id,secret:key,id:'host',host:true,identity,onData:receiveHost,onStatus:t=>{$('relayStatus').textContent=t}});
  authenticated.clear();
  room.onPeerClose=id=>{
   authenticated.delete(id);const p=state?.players.find(x=>x.id===id);if(!p)return;
@@ -74,16 +74,18 @@ $('createForm').onsubmit=async e=>{
  try{
   mode='host';self='host';state=Game.create({id:self,name});
   const id=Online.token(18),key=Online.token(32);
-  writeSession(hostKey,{id,key});await openHost(id,key);changed();
+  const identity=await Online.createIdentity();
+  writeSession(hostKey,{id,key,identity});await openHost(id,key,identity);changed();
  }catch(err){toast(err.message);reset()}
 };
 async function recoverHost(){
  const saved=readSession(hostKey);
  if(!saved?.snapshot||saved.snapshot.state?.schema!==2||isInvite)return;
+ if(!saved.identity){removeSession(hostKey);return}
  mode='host';self='host';state=saved.snapshot.state;custom=saved.snapshot.custom||[];
  state.players.forEach(p=>p.connected=p.id==='host');
  if(state.phase==='drawing')Game.pause(state,saved.snapshot.savedAt);
- try{await openHost(saved.id,saved.key);changed();toast('اتاق بازیابی شد؛ منتظر اتصال بازیکنان بمانید.')}
+ try{await openHost(saved.id,saved.key,saved.identity);changed();toast('اتاق بازیابی شد؛ منتظر اتصال بازیکنان بمانید.')}
  catch(err){toast(err.message);reset()}
 }
 async function joinRoom(name,resume=false){
@@ -95,28 +97,29 @@ async function joinRoom(name,resume=false){
  self=saved?.id||device.id;const auth=saved?.auth||device.auth;
  writeSession(sessionKey,{id:self,auth,name});
  try{
-  room=new Online.Room({room:id,secret:key,id:self,host:false,onData:receiveGuest,onStatus:toast,onJoin:()=>{
-   guestOnline=true;room.send('host',{type:'join',name,auth});
+  room=new Online.Room({room:id,secret:key,id:self,host:false,publicKeys:{pub:params.get('pub'),verify:params.get('verify')},onData:receiveGuest,onStatus:toast,onJoin:()=>{
+   guestOnline=false;$('connectionBanner').hidden=false;room.send('host',{type:'join',name,auth});
   }});
   room.onPeerClose=()=>{guestOnline=false;if(view){view.word=null;render()}$('connectionBanner').hidden=false};
-  await room.connect();$('home').hidden=true;$('roomArea').hidden=false;
+  $('home').hidden=true;$('roomArea').hidden=false;
   $('connectionBanner').hidden=false;$('roundTitle').textContent='در انتظار میزبان';$('phaseLabel').textContent='اتصال به اتاق';
+  await room.connect();
  }catch(err){toast(err.message);reset()}
 }
 $('joinForm').onsubmit=e=>{e.preventDefault();const name=$('joinName').value.trim();if(name)joinRoom(name)};
 const rate=new Map(),authenticated=new Set();
 function receiveHost(id,msg){
- if(mode!=='host'||!msg||typeof msg!=='object')return;
+ if(mode!=='host'||!msg||typeof msg!=='object')return false;
  if(msg.type==='join'){
-  const name=String(msg.name||'').trim().slice(0,24);if(!name)return;
-  if(typeof msg.auth!=='string'||!/^[a-zA-Z0-9_-]{32}$/.test(msg.auth))return;
+  const name=String(msg.name||'').trim().slice(0,24);if(!name)return false;
+  if(typeof msg.auth!=='string'||!/^[a-zA-Z0-9_-]{32}$/.test(msg.auth))return false;
   const p=state.players.find(x=>x.id===id);
   if(p){
-   if(p.auth!==msg.auth){room.send(id,{type:'error',text:'شناسه اتصال معتبر نیست.'});return}
+   if(p.auth!==msg.auth){room.send(id,{type:'error',text:'شناسه اتصال معتبر نیست.'});return false}
    p.connected=true;
   }
-  else if(!Game.addPlayer(state,id,name,msg.auth)){room.send(id,{type:'error',text:'اتاق پر است، نام تکراری است یا بازی شروع شده.'});return}
-  authenticated.add(id);changed();return;
+  else if(!Game.addPlayer(state,id,name,msg.auth)){room.send(id,{type:'error',text:'اتاق پر است، نام تکراری است یا بازی شروع شده.'});return false}
+  authenticated.add(id);changed();return true;
  }
  if(!authenticated.has(id)||!state.players.some(p=>p.id===id&&p.connected))return;
  if(msg.type==='draw'&&Game.drawOp(state,id,msg.op)){sendDraw(msg.op,id,Number.isInteger(msg.seq)?msg.seq:null);if(msg.op.kind!=='points'||Date.now()-lastSave>1000){lastSave=Date.now();save()}return}
@@ -138,7 +141,7 @@ function handleGuess(id,out){
 function receiveGuest(id,msg){
  if(mode!=='guest'||!msg||typeof msg!=='object')return;
  if(msg.type==='view'){
-  guestOnline=true;clockOffset=Number.isFinite(msg.serverNow)?msg.serverNow-Date.now():0;view=msg.value;
+  guestOnline=true;$('connectionBanner').hidden=true;clockOffset=Number.isFinite(msg.serverNow)?msg.serverNow-Date.now():0;view=msg.value;
   if(view.phase==='drawing'&&view.drawer===self)for(const item of drawPending)Game.drawOp(view,self,item.op);
   else drawPending=[];
   render()
@@ -357,7 +360,7 @@ canvas.onpointerdown=e=>{
 };
 canvas.onpointermove=e=>{
  if(!draw||!canDraw())return;e.preventDefault();points.push(pos(e));
- if(points.length>=30||Date.now()-lastFlush>=32)flush();else if(!flushTimer)flushTimer=setTimeout(flush,32);
+ if(points.length>=30||Date.now()-lastFlush>=90)flush();else if(!flushTimer)flushTimer=setTimeout(flush,90);
 };
 function finishStroke(){if(!draw)return;draw=false;flush();if(mode==='host')save()}
 canvas.onpointerup=finishStroke;canvas.onpointercancel=finishStroke;canvas.onlostpointercapture=finishStroke;
@@ -411,8 +414,8 @@ $('restoreGit').onclick=async()=>{
   state=snap.state;custom=snap.custom;mode='host';self='host';
   state.players.forEach(p=>p.connected=p.id==='host');
   if(state.phase==='drawing')Game.pause(state,snap.savedAt);
-  const id=Online.token(18),key=Online.token(32);writeSession(hostKey,{id,key});
-  await openHost(id,key);backup=b;clearCredentials();changed();$('backupDialog').close();toast('اتاق بازیابی شد؛ لینک جدید را برای بازیکنان بفرستید.');
+  const id=Online.token(18),key=Online.token(32),identity=await Online.createIdentity();writeSession(hostKey,{id,key,identity});
+  await openHost(id,key,identity);backup=b;clearCredentials();changed();$('backupDialog').close();toast('اتاق بازیابی شد؛ لینک جدید را برای بازیکنان بفرستید.');
  }catch(err){status.textContent=err.message}
 };
 $('backupOff').onclick=()=>{backup=null;dirty=false;clearTimeout(backupTimer);clearCredentials();$('backupStatus').textContent='پشتیبان خودکار قطع شد.'};
@@ -420,7 +423,16 @@ populateCategories();palette();soundButton();
 $('createForm').hidden=isInvite;$('joinForm').hidden=!isInvite;
 if(isInvite){
  const saved=readSession('pict-guest:'+params.get('room'));
- if(saved?.name){$('joinName').value=saved.name;joinRoom(saved.name)}
+ if(!params.has('pub')||!params.has('verify')){toast('لینک قدیمی است؛ از میزبان لینک تازه بگیرید.');$('joinForm').querySelector('button').disabled=true}
+ else if(saved?.name){$('joinName').value=saved.name;joinRoom(saved.name)}
 }else recoverHost();
 setInterval(updateTimer,200);
+// Refresh the authoritative board periodically in case a relay packet was lost.
+setInterval(()=>{if(mode==='host'&&state?.phase==='drawing'&&room?.mqtt?.ready)broadcast()},10000);
 if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+const wordPicker=new WordPicker.Picker(PersianWords.words);
+$('pickWord').onclick=()=>{
+ const word=wordPicker.next($('pickerLevel').value);if(!word)return;
+ const box=$('pickedWord');box.replaceChildren(node('strong',word.word),node('small',word.category+' · '+({easy:'آسان',medium:'متوسط',hard:'سخت'})[word.level]));
+};
+$('pickerLevel').onchange=()=>{$('pickedWord').textContent='برای دیدن واژه دکمه را بزنید.'};

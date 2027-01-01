@@ -14,9 +14,13 @@ A Persian online drawing and guessing game for a host and up to 15 guests. The h
 
 ## Connectivity
 
-The host must stay online. WebRTC carries the live board and game events. Encrypted signaling uses ntfy and connection discovery uses Google STUN. These services receive network metadata. Some restrictive networks block direct WebRTC connections, and public signaling services can rate-limit or go offline. There is no TURN relay. Invitation links are capabilities and should be shared privately.
+Create a new room and share its private invitation link. The creator is the only host. Guests join with a nickname, and the host arranges teams and starts each round. The host must keep the page open and online. Older invitation links do not work with the new relay.
+
+The app uses an MQTT WebSocket connection to the public EMQX test broker. Game messages are encrypted in the browser. Private views use a separate ECDH-derived key per guest, and host broadcasts are signed. The broker can see connection and topic metadata and ciphertext. Invite links contain the room key and public keys, so share them privately. The public broker has no uptime guarantee and can rate-limit connections. A dedicated broker would be needed for guaranteed service.
 
 A player identity is stored in browser storage for reconnection. Clearing that storage can prevent reclaiming a seat. Host refresh attempts to recover the room in the same tab and pauses an active round. The host is trusted and can inspect the authoritative game state.
+
+The homepage also includes a standalone word picker for in-person games. Select a difficulty and draw a random word. Words do not repeat within that difficulty until its pool is exhausted.
 
 ## Optional encrypted backup
 
@@ -24,4 +28,4 @@ The host can enable encrypted snapshots in a separate private GitHub repository 
 
 ## Deployment and tests
 
-GitHub Actions runs `node --test tests/*.test.cjs` and deploys to GitHub Pages from `main`. Set Settings → Pages → Source to GitHub Actions. Serve locally using `python3 -m http.server 8000`; use HTTPS for remote browser access. Automated tests cover the game rules, scoring, privacy, encryption and a simulated host UI flow. Real multi-device WebRTC and browser speech behavior still require device testing.
+GitHub Actions runs `node --test tests/*.test.cjs` and deploys to GitHub Pages from `main`. Set Settings → Pages → Source to GitHub Actions. Serve locally using `python3 -m http.server 8000`; use HTTPS for remote browser access. Automated tests cover the game rules, scoring, privacy, encryption and a simulated host UI flow. An optional live relay check is available with `node tests/relay-live.cjs`. Real device behavior and browser speech still require device testing.

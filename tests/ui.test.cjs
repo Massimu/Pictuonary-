@@ -15,10 +15,10 @@ test('host lobby, guest joins, drawing and scoring render without missing contro
  const document={getElementById(id){assert.ok(ids.has(id),'missing #'+id);return ids.get(id)},createElement:t=>new El(t),querySelectorAll:()=>[],addEventListener(){},activeElement:null};
  class Option{constructor(text,value){this.text=text;this.value=value}}
  let activeRoom;
- class Room{constructor(o){this.o=o;this.sent=[];activeRoom=this}async connect(){}send(id,msg){this.sent.push({id,msg});return true}close(){}}
+ class Room{constructor(o){this.o=o;this.sent=[];activeRoom=this}async connect(){}broadcast(msg){this.sent.push({msg});return true}send(id,msg){this.sent.push({id,msg});return true}close(){}}
  const context=vm.createContext({document,Option,Game:require('../game.js'),PersianWords:require('../words.js'),
   GameSound:{enabled:true,setEnabled(){},unlock(){},play(){},reaction(){return 'آفرین'}},
-  Online:{Room,token:n=>'a'.repeat(Math.ceil(n*4/3))},GameBackup:{},URL,URLSearchParams,
+  WordPicker:require('../picker.js'),Online:{Room,createIdentity:async()=>({pub:'pub',verify:'verify'}),token:n=>'a'.repeat(Math.ceil(n*4/3))},GameBackup:{},URL,URLSearchParams,
   location:{href:'https://example.test/',hash:'',pathname:'/'},localStorage:storage(),sessionStorage:storage(),
   navigator:{},isSecureContext:false,window:{scrollTo(){}},setInterval(){},setTimeout(){return 1},clearTimeout(){},
   requestAnimationFrame(){return 1},confirm:()=>true,console});
