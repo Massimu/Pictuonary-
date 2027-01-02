@@ -24,7 +24,9 @@ function addPlayer(s,id,name,auth=null){
 function configure(s,settings){
  if(s.phase!=='lobby')return false;
  const teams=clamp(Math.trunc(settings.teams),2,Math.max(2,Math.min(16,s.players.length)));
- const rounds=clamp(Math.trunc(settings.rounds),1,50),seconds=clamp(Math.trunc(settings.seconds),15,180);
+ const rounds=Number(settings.rounds),seconds=clamp(Math.trunc(settings.seconds),15,180);
+ // Zero means the host ends the match manually. Finite matches can exceed the player count.
+ if(!Number.isSafeInteger(rounds)||rounds<0)return false;
  if(!['easy','medium','hard','mixed'].includes(settings.level))return false;
  s.settings={teams,rounds,seconds,level:settings.level,category:String(settings.category||'all').slice(0,60),artistBonus:clamp(Math.trunc(settings.artistBonus),0,500)};
  s.scores=Array(teams).fill(0);
@@ -41,9 +43,14 @@ function autoTeams(s){
  s.players.forEach((p,i)=>p.team=i%s.settings.teams);return true;
 }
 function begin(s,bank,random=Math.random){
- if(s.round>=s.settings.rounds){s.phase='finished';return false}
+ if(s.settings.rounds>0&&s.round>=s.settings.rounds){s.phase='finished';return false}
  if(!ready(s))return false;
- const w=pick(bank,s.settings.level,s.settings.category,s.used,random);
+ let w=pick(bank,s.settings.level,s.settings.category,s.used,random);
+ // Recycle a depleted pool without immediately repeating the last word when possible.
+ if(!w&&s.used.length){
+  const last=s.used.at(-1);s.used=[];
+  w=pick(bank,s.settings.level,s.settings.category,[last],random)||pick(bank,s.settings.level,s.settings.category,[],random);
+ }
  if(!w){s.phase='finished';s.result={reason:'words',word:''};return false}
  const n=s.settings.teams;
  let team=s.lastTeam;
@@ -67,6 +74,9 @@ function end(s,reason,now=Date.now()){
  s.replays=s.replays||[];
  s.replays.push({round:s.round,drawer:s.drawer,word:s.result.word,scores:[...s.scores],
   solved:s.result.solved,art:ReplayCodec.pack(s.strokes)});
+ // Keep long and open-ended sessions within browser storage and message limits.
+ if(s.replays.length>200)s.replays.splice(0,s.replays.length-200);
+ if(s.log.length>500)s.log.splice(0,s.log.length-500);
  s.replayIndex=s.replays.map(({art,...meta})=>meta);
  return true;
 }

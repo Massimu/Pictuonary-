@@ -162,15 +162,30 @@ function leave(keep=false){
 $('leave').onclick=()=>{if(confirm('از اتاق خارج شوید؟ خروج میزبان اتاق را می‌بندد.')){if(mode==='guest')remove('telephone-pending:'+params.get('room'));leave()}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(invite);toast('لینک کپی شد')}catch{$('link').closest('details').open=true;$('link').select()}};
 function changeSettings(){
- if(mode==='host'&&model.phase==='lobby'&&Telephone.configure(model,$('duration').value,$('steps').value))publish();
+ if(mode==='host'&&model.phase==='lobby'&&Telephone.configure(model,$('duration').value,$('steps').value==='custom'?$('stepCount').value:0))publish();
 }
-$('duration').onchange=changeSettings;$('steps').onchange=changeSettings;
+const phonePresets={quick:[60,0],classic:[90,0],long:[90,12]};
+document.querySelectorAll('[data-phone-preset]').forEach(b=>b.onclick=()=>{
+ if(mode!=='host'||model?.phase!=='lobby')return;
+ const [seconds,steps]=phonePresets[b.dataset.phonePreset];
+ $('duration').value=String(seconds);$('steps').value=steps?'custom':'0';
+ if(steps)$('stepCount').value=String(steps);
+ $('stepCountLabel').hidden=!steps;changeSettings();
+});
+$('duration').onchange=changeSettings;
+$('steps').onchange=()=>{ $('stepCountLabel').hidden=$('steps').value!=='custom';changeSettings() };
+$('stepCount').onchange=()=>{ $('stepCount').value=String(Number.isSafeInteger(Number($('stepCount').value))?Math.max(2,Number($('stepCount').value)):6);changeSettings() };
 $('start').onclick=()=>{
  if(mode!=='host')return;
- Telephone.configure(model,$('duration').value,$('steps').value);
+ Telephone.configure(model,$('duration').value,$('steps').value==='custom'?$('stepCount').value:0);
  if(Telephone.start(model)){GameSound.play('turn');publish()}
 };
 $('pause').onclick=()=>{if(mode==='host'){if(!model.paused)flushDraft(true);model.autoPaused=false;if(Telephone.pause(model))publish()}};
+$('finishGame').onclick=()=>{
+ if(mode==='host'&&confirm('بازی اکنون پایان یابد و آلبوم نمایش داده شود؟')){
+  flushDraft(true);if(Telephone.finish(model))publish();
+ }
+};
 $('skip').onclick=()=>{if(mode==='host'&&confirm('این مرحله پایان یابد؟ پاسخ‌های ثبت‌نشده خالی می‌مانند.')){
  flushDraft(true);if(Telephone.advance(model,Date.now(),true))publish();
 }};
@@ -209,11 +224,18 @@ function renderLobby(v){
   who.append(node('b',p.name.slice(0,1)),node('span',p.name+(p.id===self?' · شما':'')+(p.id==='host'?' · میزبان':'')));
   row.append(who,node('small',p.connected?'آنلاین':'قطع'));$('roster').append(row);
  }
- const n=Math.max(2,v.players.filter(p=>p.connected).length),opts=[[0,'همه بازیکنان']];
- for(let i=2;i<=Math.max(3,n);i++)opts.push([i,fa(i)+' مرحله']);
- options($('steps'),opts,v.settings.steps);
- $('duration').value=String(v.settings.seconds);$('duration').disabled=mode!=='host';$('steps').disabled=mode!=='host';
- $('start').hidden=mode!=='host';$('start').disabled=n<2||v.players.filter(p=>p.connected).length<2;
+ const n=v.players.filter(p=>p.connected).length;
+ $('steps').value=v.settings.steps?'custom':'0';
+ $('stepCountLabel').hidden=!v.settings.steps;
+ if(document.activeElement!==$('stepCount')&&v.settings.steps)$('stepCount').value=String(v.settings.steps);
+ $('duration').value=String(v.settings.seconds);$('duration').disabled=mode!=='host';$('steps').disabled=mode!=='host';$('stepCount').disabled=mode!=='host';
+ $('start').hidden=mode!=='host';$('start').disabled=n<2;
+ const steps=v.settings.steps||Math.max(3,n);
+ $('chainEstimate').textContent=fa(steps)+' مرحله · حدود '+fa(Math.ceil(steps*v.settings.seconds/60))+' دقیقه بدون نمایش آلبوم';
+ document.querySelectorAll('[data-phone-preset]').forEach(b=>{
+  const [t,k]=phonePresets[b.dataset.phonePreset];b.disabled=mode!=='host';
+  b.setAttribute('aria-pressed',String(v.settings.seconds===t&&v.settings.steps===k));
+ });
 }
 const canvas=$('canvas'),ctx=canvas.getContext('2d');
 function paint(target,lines=[]){
@@ -369,6 +391,11 @@ function render(){
  const v=current();if(!v||!mode)return;
  $('landing').hidden=true;$('room').hidden=false;$('lobby').hidden=v.phase!=='lobby';
  $('play').hidden=v.phase!=='play';$('reveal').hidden=v.phase!=='reveal';
+ $('chainProgress').hidden=v.phase!=='play';
+ if(v.phase==='play'){
+  $('chainProgressLabel').textContent='پیشرفت زنجیره · '+fa(v.step+1)+' از '+fa(v.totalSteps);
+  $('chainProgressBar').max=v.totalSteps;$('chainProgressBar').value=v.step+1;
+ }
  $('invite').hidden=mode!=='host';$('link').value=invite;
  $('phase').textContent=v.phase==='lobby'?'اتاق انتظار':v.phase==='play'?'زنجیره زنده':'آلبوم مشترک';
  $('title').textContent=v.phase==='lobby'?'آماده‌سازی اتاق':v.phase==='play'?'تلفن نقاشی':'نمایش داستان‌ها';

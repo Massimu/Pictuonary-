@@ -60,3 +60,27 @@
 .album-tile[aria-pressed=true]{background:#e8e0ff;outline:2px solid #7656bf}
 .album-number{font-size:.78rem;color:#664aa6}.album-tile small{color:#625575;font-weight:400}
 .local-controls{margin-top:10px}.reveal-card .replay-open{justify-self:start}
+
+/* Telephone mode uses the shared surfaces with a distinct violet identity. */
+.phone-hero{
+ background:radial-gradient(ellipse at 8% 0%,#4b4782,transparent 60%),linear-gradient(115deg,#30244e,#493778);
+ border:1px solid #60528a;border-radius:24px;padding:clamp(20px,3.8vw,48px);min-height:190px;
+ box-shadow:0 8px 24px #33264d18
+}
+.phone-hero h1{color:#fff}.phone-art{width:clamp(130px,26vw,300px);flex:none}
+.phone-modes .mode-card.selected{background:#f0ebff;border-color:#8c76c9}
+.phone-hero p{color:#ece5ff}
+.phone-guide ol{gap:6px}
+.phone-guide li{background:#f5f6fa;border:1px solid #e3e7ed;border-radius:11px}
+.phone-guide b{background:#ebe5ff;color:#513c91}
+.phone-home-grid,.phone-lobby,.task-layout{margin-top:14px}
+.phone-lobby .settings-panel{border-top:3px solid #8a73c8}
+.task-panel,.reference,.reveal-card{border-radius:14px}
+.person,.progress-person{background:#f6f8fb;border-color:var(--line)}
+.reference{background:#e7f4ef;border-color:#bfded2}
+@media(max-width:600px){
+ .phone-hero{padding:17px 13px;min-height:0;border-radius:18px;gap:5px}
+ .phone-art{width:100px}
+ .phone-modes{gap:7px}
+ .phone-home-grid,.phone-lobby,.task-layout{gap:10px}
+}

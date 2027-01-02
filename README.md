@@ -12,6 +12,12 @@ A Persian online drawing and guessing game for a host and up to 15 guests. The h
 - The host uses visual team cards and a team counter, then sets rounds, duration, level, category and optional custom words. Classic-style prompts are selected by default. There are 1,344 distinct built-in Persian prompts, including 269 curated classic-style prompts.
 - Correct guesses and final winners receive a random playful Persian message and a chime. Speech uses an available Persian browser voice; the browser may use a speech service. If no Persian voice is available, the text and chime still appear. Sound can be muted per device.
 
+## Match length and host controls
+
+The standard game supports any positive safe-integer round count, independently of player count, or open-ended play. The host can finish an open-ended match from the result screen. The word pool cycles after exhaustion, avoiding an immediate repeat where possible. The most recent 200 round replays are retained in long matches.
+
+Both modes offer quick presets and a duration estimate. In telephone mode the host can choose a custom number of stages, including multiple passes through the player list, or end the chain early to reveal the completed work. Very long chains and matches use more browser memory and storage.
+
 ## Drawing Telephone
 
 Choose **تلفن نقاشی** on the homepage or open `telephone.html`. The host creates a new room and shares its invitation privately. Two to sixteen people join on their own devices. The host chooses the stage duration and chain length, then starts the game.

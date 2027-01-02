@@ -16,18 +16,20 @@ function join(s,id,name,auth){
 }
 function configure(s,seconds,steps){
  if(s.phase!=='lobby')return false;
- s.settings={seconds:clamp(Math.trunc(seconds),30,300),steps:clamp(Math.trunc(steps),0,16)};return true;
+ const count=Number(steps)||0;
+ if(!Number.isSafeInteger(count)||count<0)return false;
+ s.settings={seconds:clamp(Math.trunc(seconds),30,300),steps:count===0?0:Math.max(2,count)};return true;
 }
 function start(s,now=Date.now()){
  if(s.phase!=='lobby')return false;
  const ids=s.players.filter(p=>p.connected).map(p=>p.id);if(ids.length<2)return false;
- const steps=s.settings.steps?Math.min(Math.max(3,ids.length),Math.max(2,s.settings.steps)):Math.max(3,ids.length);
+ const steps=s.settings.steps?Math.max(2,s.settings.steps):Math.max(3,ids.length);
  s.run=(s.run||0)+1;s.drafts={};s.order=ids;s.totalSteps=steps;s.chains=ids.map(owner=>({owner,entries:[]}));
  s.phase='play';s.step=0;s.deadline=now+s.settings.seconds*1000;s.paused=false;s.advanceAt=0;return true;
 }
 function author(s,chain,step){return s.order[(chain+step)%s.order.length]}
 function chainFor(s,id,step=s.step){
- const pos=s.order.indexOf(id);return pos<0?-1:(pos-step+s.order.length)%s.order.length;
+ const pos=s.order.indexOf(id);return pos<0?-1:((pos-step)%s.order.length+s.order.length)%s.order.length;
 }
 function cleanDrawing(input){
  if(!Array.isArray(input))return null;
@@ -79,6 +81,17 @@ function advance(s,now=Date.now(),force=false){
  }else{s.step++;s.deadline=now+s.settings.seconds*1000}
  s.advanceAt=0;return true;
 }
+// End a long chain early, preserving the current drafts and all completed entries.
+function finish(s,now=Date.now()){
+ if(s.phase!=='play')return false;
+ const step=s.step;
+ if(!advance(s,now,true))return false;
+ if(s.phase==='play'){
+  s.step=step;s.totalSteps=step+1;s.phase='reveal';s.deadline=0;
+  s.reveal={chain:0,step:0,playing:false,nextAt:0,complete:false};
+ }
+ return true;
+}
 function pause(s,now=Date.now()){
  if(s.phase!=='play')return false;
  if(s.paused){s.deadline=now+s.remaining;s.paused=false;if(s.chains.every(c=>c.entries[s.step]))s.advanceAt=now+1200}
@@ -123,6 +136,6 @@ function lobby(s){
  s.phase='lobby';s.drafts={};s.order=[];s.chains=[];s.step=0;s.totalSteps=0;s.paused=false;s.deadline=0;s.advanceAt=0;return true;
 }
 function albumChain(s,i){return s.phase==='reveal'&&(s.reveal.unlocked||s.reveal.complete)&&Number.isInteger(i)&&i>=0&&i<s.chains.length?s.chains[i]:null}
-const api={GRACE,setDraft,albumChain,colors,create,join,configure,start,author,chainFor,cleanDrawing,submit,advance,pause,revealControl,selectChain,view,lobby};
+const api={GRACE,setDraft,albumChain,colors,create,join,configure,start,author,chainFor,cleanDrawing,submit,advance,finish,pause,revealControl,selectChain,view,lobby};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Telephone=api;
 })(globalThis);

@@ -12,8 +12,8 @@
 <main>
 <section id="home">
 <div class="hero">
-<div class="hero-copy"><span class="eyebrow">بازی گروهی آنلاین</span><h1>بکش، حدس بزن!</h1><p>اتاق بسازید، دوستان را دعوت کنید و روی بوم زنده با هم بازی کنید.</p>
-<div class="hero-tags"><span id="wordCount">بانک واژه فارسی</span><span>تیمی و زنده</span><span>تا ۱۶ نفر</span></div></div>
+<div class="hero-copy"><span class="eyebrow">استودیوی بازی گروهی</span><h1>بکش، حدس بزن!</h1><p>اتاق بسازید، دوستان را دعوت کنید و روی بوم زنده با هم بازی کنید.</p>
+<div class="hero-tags"><span id="wordCount">بانک واژه فارسی</span><span>رقابت تیمی زنده</span><span>تا ۱۶ نفر</span></div></div>
 <svg class="hero-art" viewBox="0 0 300 200" aria-hidden="true">
  <defs>
   <linearGradient id="artPaper" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e9e1ff"/></linearGradient>
@@ -51,6 +51,7 @@
  <span class="live-indicator"><i></i><strong id="liveState" role="status" aria-live="polite">زنده و همگام</strong></span>
  <span id="livePlayers"></span><span id="liveRound"></span><span id="linkHealth"></span><button id="syncRoom" class="quiet" type="button">همگام‌سازی</button><small id="connectionHelp" class="connection-help" hidden>در اتاق بمانید. اتصال خودکار دوباره برقرار می‌شود.</small>
 </div>
+<div id="matchProgress" class="journey-meter" hidden><span id="matchProgressLabel"></span><progress id="matchProgressBar" max="1" value="0" aria-label="پیشرفت مسابقه"></progress></div>
 <div id="roundMeter" class="round-meter" hidden aria-hidden="true"><span></span></div>
 <div id="reactionBox" class="reaction" role="status" hidden></div>
 <div id="connectionBanner" class="notice" role="status" hidden>ارتباط قطع شده؛ در حال اتصال دوباره…</div>
@@ -65,6 +66,11 @@
 <button id="autoTeams" type="button" class="quiet wide" hidden>↔ تقسیم متعادل خودکار</button>
 </section>
 <form id="configForm" class="panel settings-panel"><span class="eyebrow dark">۲ · تنظیمات</span><h2>قوانین بازی</h2>
+<div class="setting-block"><strong>شروع سریع</strong>
+<div class="preset-grid" aria-label="پیش‌تنظیم مسابقه">
+<button type="button" data-preset="quick"><b>کوتاه</b><small>۳ دور · ۳۰ ثانیه</small></button>
+<button type="button" data-preset="classic"><b>استاندارد</b><small>۶ دور · ۶۰ ثانیه</small></button>
+<button type="button" data-preset="long"><b>طولانی</b><small>۱۲ دور · ۹۰ ثانیه</small></button></div></div>
 <div class="setting-block"><strong>نوع واژه</strong>
 <label>بانک واژه<select id="category"></select></label>
 <p class="muted">واژه‌های کلاسیک برای نقاشی سریع مناسب‌اند. برای تنوع، همه موضوع‌ها را انتخاب کنید.</p></div>
@@ -76,9 +82,12 @@
 <button type="button" data-setting="level" data-value="mixed">ترکیبی</button></div>
 <select id="level" hidden aria-label="سطح واژه"><option value="mixed">ترکیبی</option><option value="easy">آسان</option><option value="medium">متوسط</option><option value="hard">سخت</option></select></div>
 <div class="fields">
-<label>تعداد دور<input id="roundCount" type="number" min="1" max="50" value="6" required></label>
+<div class="round-setting"><label>مدت مسابقه<select id="roundMode"><option value="fixed">تعداد مشخص</option><option value="open">تا پایان به انتخاب میزبان</option></select></label>
+<label id="roundCountLabel">تعداد دور<input id="roundCount" type="number" min="1" step="1" value="6" required inputmode="numeric"></label>
+<small class="muted">تعداد دور مستقل از تعداد بازیکنان است. در حالت آزاد میزبان مسابقه را تمام می‌کند.</small></div>
 <label>زمان هر دور<select id="seconds"><option value="30">۳۰ ثانیه</option><option value="60" selected>۶۰ ثانیه</option><option value="90">۹۰ ثانیه</option><option value="120">۱۲۰ ثانیه</option><option value="180">۱۸۰ ثانیه</option></select></label>
 </div>
+<p id="configEstimate" class="setting-note" role="status"></p>
 <details id="customOptions"><summary>تنظیمات پیشرفته</summary>
 <label>پاداش نقاش<select id="artistBonus"><option value="0">بدون پاداش</option><option value="100" selected>۱۰۰ امتیاز</option><option value="200">۲۰۰ امتیاز</option></select></label>
 <label>واژه‌های دلخواه، هر واژه در یک خط<textarea id="custom" maxlength="5000" rows="3"></textarea></label>

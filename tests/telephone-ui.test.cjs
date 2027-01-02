@@ -12,7 +12,7 @@ test('telephone host can create, write, draw, guess and reveal',async()=>{
  for(const m of html.matchAll(/<([a-z]+)[^>]*\bid="([^"]+)"/g))ids.set(m[2],new El(m[1]));
  ids.get('duration').value='90';ids.get('steps').value='0';ids.get('width').value='8';
  const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)}};
- const document={getElementById(id){assert.ok(ids.has(id),'missing #'+id);return ids.get(id)},createElement:t=>new El(t),querySelector:()=>new El(),addEventListener(){}};
+ const document={getElementById(id){assert.ok(ids.has(id),'missing #'+id);return ids.get(id)},createElement:t=>new El(t),querySelector:()=>new El(),querySelectorAll:()=>[],addEventListener(){}};
  let active;
  class Room{constructor(o){this.o=o;this.sent=[];this.mqtt={ready:true};active=this}async connect(){}send(id,msg){this.sent.push({id,msg});return true}close(){}}
  class Option{constructor(text,value){this.text=text;this.value=value}}

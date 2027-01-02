@@ -305,7 +305,7 @@ function readCustom(){
  return [...new Set($('custom').value.split(/\n/).map(x=>x.trim().slice(0,100)).filter(Boolean))].slice(0,200).map(word=>({word,level:$('customLevel').value,category:'custom'}));
 }
 function config(){
- return {teams:Number($('teamCount').value),rounds:Number($('roundCount').value),seconds:Number($('seconds').value),
+ return {teams:Number($('teamCount').value),rounds:$('roundMode').value==='open'?0:Number($('roundCount').value),seconds:Number($('seconds').value),
  level:$('level').value,category:$('category').value,artistBonus:Number($('artistBonus').value)};
 }
 function applyConfig(){
@@ -325,6 +325,18 @@ function applyConfig(){
  }
 }
 $('configForm').onchange=applyConfig;
+const matchPresets={quick:[3,30,'easy'],classic:[6,60,'mixed'],long:[12,90,'mixed']};
+document.querySelectorAll('[data-preset]').forEach(button=>button.onclick=()=>{
+ if(mode!=='host'||state?.phase!=='lobby')return;
+ const [rounds,seconds,level]=matchPresets[button.dataset.preset];
+ $('roundMode').value='fixed';$('roundCount').value=String(rounds);$('seconds').value=String(seconds);$('level').value=level;
+ applyConfig();
+});
+$('roundMode').onchange=()=>{
+ const open=$('roundMode').value==='open';
+ $('roundCountLabel').hidden=open;$('roundCount').disabled=open;
+ if(!open&&Number($('roundCount').value)<1)$('roundCount').value='6';
+};
 $('custom').oninput=()=>{if(mode==='host'){custom=readCustom();save()}};
 $('configForm').onsubmit=e=>{
  e.preventDefault();if(mode!=='host'||!Game.ready(state))return;
@@ -337,13 +349,24 @@ function syncConfig(v){
  const desired=v.settings.teams;
  if(count.options.length!==max-1){count.replaceChildren();for(let i=2;i<=max;i++)count.add(new Option('تیم '+fa(i),String(i)))}
  count.value=String(desired);
+ $('roundMode').value=v.settings.rounds===0?'open':'fixed';
+ $('roundMode').disabled=!host;
+ $('roundCountLabel').hidden=v.settings.rounds===0;
  for(const id of ['teamCount','roundCount','seconds','level','category','artistBonus']){
-  const el=$(id);el.disabled=!host;if(document.activeElement!==el)el.value=String(v.settings[id==='roundCount'?'rounds':id==='teamCount'?'teams':id]??'');
+  const el=$(id);el.disabled=!host||(id==='roundCount'&&v.settings.rounds===0);
+  if(document.activeElement!==el&&!(id==='roundCount'&&v.settings.rounds===0))el.value=String(v.settings[id==='roundCount'?'rounds':id==='teamCount'?'teams':id]??'');
  }
  $('configForm').querySelector('details').hidden=!host;
  $('lobbyStartBar').hidden=!host;
  $('startGame').disabled=!Game.ready(v);
  $('startHint').textContent=Game.ready(v)?'تیم‌ها آماده‌اند':'هر تیم به یک بازیکن نیاز دارد';
+ $('configEstimate').textContent=v.settings.rounds
+  ?'زمان تقریبی نقاشی: '+fa(Math.ceil(v.settings.rounds*v.settings.seconds/60))+' دقیقه، بدون زمان آماده‌سازی'
+  :'زمان آزاد · میزبان پس از هر دور می‌تواند مسابقه را تمام کند.';
+ document.querySelectorAll('[data-preset]').forEach(b=>{
+  const [r,t,l]=matchPresets[b.dataset.preset];
+  b.disabled=!host;b.setAttribute('aria-pressed',String(v.settings.rounds===r&&v.settings.seconds===t&&v.settings.level===l));
+ });
  $('teamTotal').textContent=fa(desired)+' تیم';
  $('teamStepper').hidden=!host;
  $('fewerTeams').disabled=desired<=2;
@@ -403,16 +426,23 @@ function renderControls(v){
    el.append(sel,btn('تأیید پاسخ هم‌معنی',()=>{if(sel.value)handleGuess(sel.value,Game.award(state,sel.value))}));
   }
  }else if(v.phase==='result'){
-  el.append(btn(v.round>=v.settings.rounds?'نتیجه نهایی':'دور بعد',()=>{
-   if(state.round>=state.settings.rounds){
-    state.phase='finished';
-    const max=Math.max(...state.scores),wins=state.scores.map((n,i)=>n===max?i:-1);
-    for(const p of state.players.filter(p=>p.connected&&wins.includes(p.team))){
-     if(p.id==='host')reaction('win','برنده نهایی');else room.send(p.id,{type:'reaction',kind:'win',detail:'برنده نهایی'});
-    }
-   }else if(!Game.begin(state,[...PersianWords.words,...custom])){toast('تیم یا واژه کافی نیست')}
+  const limit=state.settings.rounds>0&&state.round>=state.settings.rounds;
+  const finish=()=>{
+   state.phase='finished';
+   const max=Math.max(...state.scores),wins=state.scores.map((n,i)=>n===max?i:-1);
+   for(const p of state.players.filter(p=>p.connected&&wins.includes(p.team))){
+    if(p.id==='host')reaction('win','برنده نهایی');else room.send(p.id,{type:'reaction',kind:'win',detail:'برنده نهایی'});
+   }
    changed();
-  },'primary'));
+  };
+  if(limit)el.append(btn('نتیجه نهایی',finish,'primary'));
+  else{
+   el.append(btn('دور بعد',()=>{
+    if(!Game.begin(state,[...PersianWords.words,...custom]))toast('واژه یا تیم کافی نیست');
+    changed();
+   },'primary'));
+   el.append(btn('پایان مسابقه',()=>{if(confirm('مسابقه پایان یابد؟'))finish()}));
+  }
  }else if(v.phase==='finished')el.append(btn('اتاق تازه',()=>{if(confirm('اتاق بسته شود؟'))reset()},'primary'));
 }
 function resetReplay(){
@@ -501,12 +531,17 @@ function render(){
  renderResults(v);
  if(v.phase==='result'&&replayRound!==v.round&&(!replayRound||replayRound<v.round&&lastPhase!=='result')){replayRound=v.round;replayRequest=0}
  renderReplay(v);
- const lobby=v.phase==='lobby';$('timer').hidden=lobby;$('lobby').hidden=!lobby;$('play').hidden=lobby;
+ const lobby=v.phase==='lobby';
+ $('matchProgress').hidden=lobby;
+ $('matchProgressLabel').textContent='پیشرفت مسابقه · '+fa(v.round)+(v.settings.rounds?' از '+fa(v.settings.rounds):' دور');
+ $('matchProgressBar').max=v.settings.rounds||Math.max(1,v.round);
+ $('matchProgressBar').value=v.round;$('matchProgressBar').hidden=!v.settings.rounds;
+ $('timer').hidden=lobby;$('lobby').hidden=!lobby;$('play').hidden=lobby;
  $('inviteBox').hidden=mode!=='host';$('inviteLink').value=invite;
  $('connectionBanner').hidden=mode==='host'?!!room?.mqtt?.ready:guestOnline;
  $('connectionBanner').textContent=mode==='host'?'اتاق ساخته شد. در حال اتصال به سرویس بازی؛ پس از اتصال دوستان می‌توانند وارد شوند.':'ارتباط قطع شده؛ در حال اتصال دوباره…';
  $('phaseLabel').textContent=({lobby:'اتاق بازی',reveal:'آماده‌سازی',drawing:'نقاشی و حدس',paused:'توقف',result:'نتیجه دور',finished:'پایان بازی'})[v.phase];
- $('roundTitle').textContent=lobby?'آماده‌سازی اتاق':v.phase==='finished'?'نتیجه نهایی':'دور '+fa(v.round)+' از '+fa(v.settings.rounds);
+ $('roundTitle').textContent=lobby?'آماده‌سازی اتاق':v.phase==='finished'?'نتیجه نهایی':'دور '+fa(v.round)+(v.settings.rounds?' از '+fa(v.settings.rounds):' · آزاد');
  if(lobby){renderLobby(v);return}
  const artist=v.players.find(p=>p.id===v.drawer),mine=me(v),phase=v.phase;
  if(phase!==lastPhase||v.round!==lastRound){
@@ -585,7 +620,7 @@ function updateLiveStatus(){
  $('livePlayers').textContent=fa(v.players.filter(p=>p.connected).length)+' بازیکن آنلاین';
  const h=room?.health?.();
  $('linkHealth').textContent=h?(mode==='host'?fa(h.routes)+' مسیر فعال':h.rtt!=null?fa(h.rtt)+' ms · '+fa(h.routes)+' مسیر':fa(h.routes)+' مسیر فعال'):'';
- $('liveRound').textContent=v.phase==='lobby'?'آماده‌سازی':'دور '+fa(v.round)+' از '+fa(v.settings.rounds);
+ $('liveRound').textContent=v.phase==='lobby'?'آماده‌سازی':'دور '+fa(v.round)+(v.settings.rounds?' از '+fa(v.settings.rounds):' · آزاد');
 }
 function updateTimer(){
  const v=current();if(!v)return;

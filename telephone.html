@@ -11,8 +11,14 @@
 <nav><a class="quiet back-link" href="./">همه بازی‌ها</a><button id="sound" class="quiet" aria-pressed="true">🔊 صدا</button></nav></header>
 <main>
 <section id="landing">
-<div class="phone-hero"><div><span class="eyebrow">بازی همزمان گروهی</span><h1>تلفن نقاشی</h1><p>یک جمله بنویس، تصویر بکش، حدس بزن و ببین داستان چطور تغییر می‌کند.</p></div>
-<div class="hero-chain" aria-hidden="true"><span>✎</span><b>←</b><span>▧</span><b>←</b><span>؟</span></div></div>
+<div class="phone-hero"><div><span class="eyebrow">استودیوی بازی گروهی</span><h1>تلفن نقاشی</h1><p>یک جمله بنویس، تصویر بکش، حدس بزن و ببین داستان چطور تغییر می‌کند.</p></div>
+<svg class="phone-art" viewBox="0 0 300 180" aria-hidden="true">
+ <circle cx="150" cy="90" r="72" fill="#b9a7ff" opacity=".14"/>
+ <path d="M56 96H247" stroke="#c3b4ff" stroke-width="2" stroke-dasharray="4 7"/>
+ <g transform="rotate(-9 64 84)"><rect x="17" y="46" width="93" height="75" rx="17" fill="#eee7ff"/><path d="M37 70h52M37 83h40M37 96h47" stroke="#59409f" stroke-width="5" stroke-linecap="round"/></g>
+ <g transform="rotate(5 150 89)"><rect x="105" y="45" width="91" height="80" rx="17" fill="#a5ead5"/><circle cx="166" cy="65" r="9" fill="#e7a847"/><path d="m117 108 23-32 19 24 11-14 17 22z" fill="#367e72"/></g>
+ <g transform="rotate(10 239 89)"><rect x="199" y="48" width="80" height="75" rx="17" fill="#ffda8b"/><path d="M227 74c2-13 25-13 25 0 0 10-13 11-13 21" fill="none" stroke="#77501e" stroke-width="6" stroke-linecap="round"/><circle cx="239" cy="105" r="4" fill="#77501e"/></g>
+ </svg></div>
 <div class="phone-modes"><a class="mode-card" href="./"><span class="mode-icon">✎</span><span><strong>نقاشی و حدس</strong><small>رقابت امتیازی</small></span></a>
 <a class="mode-card selected" href="./telephone.html" aria-current="page"><span class="mode-icon">⇄</span><span><strong>تلفن نقاشی</strong><small>داستان‌های زنجیره‌ای</small></span></a></div>
 <div class="phone-home-grid">
@@ -33,13 +39,20 @@
 <div class="room-head"><div><span id="phase" class="eyebrow dark">اتاق</span><h1 id="title">تلفن نقاشی</h1></div><div class="head-actions"><div id="clock" class="timer" hidden></div><button id="leave" class="quiet">خروج</button></div></div>
 <div id="hostOffline" class="notice" role="status" hidden>اتاق ساخته شد. در حال اتصال به سرویس بازی؛ پس از اتصال دوستان می‌توانند وارد شوند.</div>
 <div class="live-bar"><span class="live-indicator"><i></i><strong id="connection" role="status" aria-live="polite">در حال اتصال</strong></span><span id="presence"></span><span id="progressText"></span><span id="linkHealth"></span><button id="syncRoom" class="quiet" type="button">همگام‌سازی</button><small id="connectionHelp" class="connection-help" hidden>در اتاق بمانید. اتصال خودکار دوباره برقرار می‌شود.</small></div>
+<div id="chainProgress" class="journey-meter" hidden><span id="chainProgressLabel"></span><progress id="chainProgressBar" max="1" value="0" aria-label="پیشرفت زنجیره"></progress></div>
 <div id="timeBar" class="round-meter" hidden><span></span></div>
 <div id="invite" class="invite" hidden><div><strong>دعوت دوستان</strong><small>لینک را خصوصی بفرستید.</small></div><button id="copy" class="primary">کپی لینک</button><details class="invite-details"><summary>نمایش لینک</summary><input id="link" dir="ltr" readonly></details></div>
 <section id="lobby" class="phone-lobby" hidden>
 <div class="panel"><span class="eyebrow dark">بازیکنان</span><h2>اتاق انتظار</h2><p class="muted">پس از ورود دوستان، میزبان بازی را آغاز می‌کند.</p><div id="roster" class="roster"></div></div>
 <div class="panel settings-panel"><span class="eyebrow dark">تنظیمات میزبان</span><h2>قوانین زنجیره</h2>
+<div class="setting-block"><strong>شروع سریع</strong><div class="preset-grid" aria-label="پیش‌تنظیم زنجیره">
+<button type="button" data-phone-preset="quick"><b>سریع</b><small>۶۰ ثانیه</small></button>
+<button type="button" data-phone-preset="classic"><b>استاندارد</b><small>۹۰ ثانیه</small></button>
+<button type="button" data-phone-preset="long"><b>زنجیره بلند</b><small>۱۲ مرحله</small></button></div></div>
 <label>زمان هر مرحله<select id="duration"><option value="30">۳۰ ثانیه</option><option value="60">۶۰ ثانیه</option><option value="90" selected>۹۰ ثانیه</option><option value="120">۲ دقیقه</option><option value="180">۳ دقیقه</option><option value="300">۵ دقیقه</option></select></label>
-<label>تعداد مراحل هر زنجیره<select id="steps"></select></label><p class="muted">هر بازیکن در هر مرحله یک متن یا تصویر متفاوت دریافت می‌کند. پاسخ ناتمام در پایان زمان خودکار ثبت می‌شود.</p>
+<label>طول زنجیره<select id="steps"><option value="0">خودکار · بر اساس بازیکنان</option><option value="custom">تعداد دلخواه مراحل</option></select></label>
+<label id="stepCountLabel" hidden>تعداد مراحل<input id="stepCount" type="number" min="2" step="1" value="6" inputmode="numeric"></label>
+<small class="muted">در زنجیره‌های بلند، نوبت بازیکنان تکرار می‌شود.</small><p id="chainEstimate" class="setting-note" role="status"></p><p class="muted">هر بازیکن در هر مرحله یک متن یا تصویر متفاوت دریافت می‌کند. پاسخ ناتمام در پایان زمان خودکار ثبت می‌شود.</p>
 <button id="start" class="primary wide">شروع زنجیره‌ها</button></div></section>
 <section id="play" hidden>
 <div class="step-heading"><div><span id="stepLabel" class="eyebrow dark"></span><h2 id="taskTitle"></h2></div><span id="taskBadge" class="task-badge"></span></div>
@@ -52,7 +65,7 @@
 <button id="submit" class="primary wide">ثبت و ارسال</button>
 </div><aside class="panel"><h2>پیشرفت گروه</h2><div id="progressList" class="progress-list"></div></aside></div>
 <div id="waiting" class="panel wait-panel" hidden><h2>ثبت شد ✓</h2><p>منتظر بقیه بازیکنان بمانید. مرحله بعد خودکار آغاز می‌شود.</p></div>
-<div id="hostPlay" class="host-controls" hidden><button id="pause" class="quiet">توقف زمان</button><button id="skip" class="quiet">پایان مرحله</button></div>
+<div id="hostPlay" class="host-controls" hidden><button id="pause" class="quiet">توقف زمان</button><button id="skip" class="quiet">پایان مرحله</button><button id="finishGame" class="quiet">پایان بازی و نمایش آلبوم</button></div>
 </section>
 <section id="reveal" hidden>
 <div class="reveal-heading"><div><span class="eyebrow dark">آلبوم گروهی</span><h2>داستان چطور تغییر کرد؟</h2></div><button id="export" class="quiet" hidden>ذخیره آلبوم</button></div>
